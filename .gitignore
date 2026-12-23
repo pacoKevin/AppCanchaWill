@@ -28,3 +28,6 @@ next-env.d.ts
 
 # agent tooling
 /.atl/
+
+# local sqlite database
+/.data/

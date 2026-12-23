@@ -1,0 +1,425 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { AppError, notFoundError } from '@/domain/errors'
+import type {
+  Court,
+  Maintenance,
+  Reservation,
+  Role,
+  Series,
+  StoredUser,
+} from '@/domain/types'
+import type {
+  CourtRepository,
+  CreateSeriesResult,
+  MaintenanceRepository,
+  NewReservation,
+  ReservationRepository,
+  ReservationUpdate,
+  SeriesRepository,
+  SessionRepository,
+  UserRepository,
+} from '@/application/ports/repositories'
+import {
+  mapCourt,
+  mapMaintenance,
+  mapReservation,
+  mapSeries,
+  mapUser,
+  type CourtRow,
+  type MaintenanceRow,
+  type ReservationRow,
+  type SeriesRow,
+  type UserRow,
+} from './mappers'
+
+function rethrowReservationConstraint(error: unknown): never {
+  if (
+    error instanceof Error &&
+    error.message.includes('UNIQUE constraint failed')
+  ) {
+    throw new AppError('CONFLICT', 'Ese horario ya tiene una reserva')
+  }
+  throw error
+}
+
+function asNumber(value: number | bigint): number {
+  return Number(value)
+}
+
+export class SqliteUserRepository implements UserRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  findByRole(role: Role): StoredUser | null {
+    const row = this.db
+      .prepare('SELECT id, role, password_hash FROM users WHERE role = ?')
+      .get(role) as unknown as UserRow | undefined
+    return row ? mapUser(row) : null
+  }
+
+  findById(id: number): StoredUser | null {
+    const row = this.db
+      .prepare('SELECT id, role, password_hash FROM users WHERE id = ?')
+      .get(id) as unknown as UserRow | undefined
+    return row ? mapUser(row) : null
+  }
+}
+
+export class SqliteSessionRepository implements SessionRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  create(input: {
+    tokenHash: string
+    userId: number
+    expiresAt: string
+    createdAt: string
+  }): void {
+    this.db
+      .prepare(
+        'INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
+      )
+      .run(input.tokenHash, input.userId, input.expiresAt, input.createdAt)
+  }
+
+  findValidUserId(tokenHash: string, nowIso: string): number | null {
+    const row = this.db
+      .prepare(
+        'SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?',
+      )
+      .get(tokenHash, nowIso) as unknown as { user_id: number } | undefined
+    return row ? Number(row.user_id) : null
+  }
+
+  deleteByTokenHash(tokenHash: string): void {
+    this.db
+      .prepare('DELETE FROM sessions WHERE token_hash = ?')
+      .run(tokenHash)
+  }
+
+  deleteExpired(nowIso: string): void {
+    this.db
+      .prepare('DELETE FROM sessions WHERE expires_at <= ?')
+      .run(nowIso)
+  }
+}
+
+export class SqliteCourtRepository implements CourtRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  list(): Court[] {
+    const rows = this.db
+      .prepare('SELECT id, name FROM courts ORDER BY id ASC')
+      .all() as unknown as CourtRow[]
+    return rows.map(mapCourt)
+  }
+
+  rename(id: number, name: string): void {
+    this.db.prepare('UPDATE courts SET name = ? WHERE id = ?').run(name, id)
+  }
+}
+
+export class SqliteMaintenanceRepository implements MaintenanceRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  list(): Maintenance[] {
+    const rows = this.db
+      .prepare('SELECT court_id, started_on FROM maintenance ORDER BY court_id ASC')
+      .all() as unknown as MaintenanceRow[]
+    return rows.map(mapMaintenance)
+  }
+
+  findByCourtId(courtId: number): Maintenance | null {
+    const row = this.db
+      .prepare('SELECT court_id, started_on FROM maintenance WHERE court_id = ?')
+      .get(courtId) as unknown as MaintenanceRow | undefined
+    return row ? mapMaintenance(row) : null
+  }
+
+  activate(courtId: number, startedOn: string): Maintenance {
+    this.db
+      .prepare(
+        `INSERT INTO maintenance (court_id, started_on) VALUES (?, ?)
+         ON CONFLICT(court_id) DO UPDATE SET started_on = excluded.started_on`,
+      )
+      .run(courtId, startedOn)
+    return { courtId, startedOn }
+  }
+
+  deactivate(courtId: number): void {
+    this.db.prepare('DELETE FROM maintenance WHERE court_id = ?').run(courtId)
+  }
+}
+
+export class SqliteReservationRepository implements ReservationRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  findById(id: number): Reservation | null {
+    const row = this.db
+      .prepare('SELECT * FROM reservations WHERE id = ?')
+      .get(id) as unknown as ReservationRow | undefined
+    return row ? mapReservation(row) : null
+  }
+
+  create(input: NewReservation): Reservation {
+    const now = new Date().toISOString()
+    let id: number
+    try {
+      const result = this.db
+        .prepare(
+          `INSERT INTO reservations (
+            date_key, start_time, end_time, court_id, client, deposit_cents,
+            note, paid, special, series_id, status, created_by, created_at,
+            updated_by, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, NULL, ?)`,
+        )
+        .run(
+          input.dateKey,
+          input.startTime,
+          input.endTime,
+          input.courtId,
+          input.client,
+          input.depositCents,
+          input.note,
+          input.paid ? 1 : 0,
+          input.special ? 1 : 0,
+          input.seriesId ?? null,
+          input.createdBy,
+          now,
+          now,
+        )
+      id = asNumber(result.lastInsertRowid)
+    } catch (error) {
+      rethrowReservationConstraint(error)
+    }
+    return this.requireById(id)
+  }
+
+  update(id: number, input: ReservationUpdate): Reservation {
+    try {
+      const result = this.db
+        .prepare(
+          `UPDATE reservations SET
+            date_key = ?, start_time = ?, end_time = ?, court_id = ?,
+            client = ?, deposit_cents = ?, note = ?, paid = ?, special = ?,
+            updated_by = ?, updated_at = ?
+           WHERE id = ? AND status = 'active'`,
+        )
+        .run(
+          input.dateKey,
+          input.startTime,
+          input.endTime,
+          input.courtId,
+          input.client,
+          input.depositCents,
+          input.note,
+          input.paid ? 1 : 0,
+          input.special ? 1 : 0,
+          input.updatedBy,
+          new Date().toISOString(),
+          id,
+        )
+      if (Number(result.changes) === 0) {
+        throw notFoundError('La reserva no existe o ya fue cancelada')
+      }
+    } catch (error) {
+      if (error instanceof AppError) throw error
+      rethrowReservationConstraint(error)
+    }
+    return this.requireById(id)
+  }
+
+  cancel(id: number, actorId: number, at: string): void {
+    this.db
+      .prepare(
+        `UPDATE reservations
+         SET status = 'cancelled', updated_by = ?, updated_at = ?
+         WHERE id = ? AND status = 'active'`,
+      )
+      .run(actorId, at, id)
+  }
+
+  listActiveByCourtAndDate(
+    dateKey: string,
+    courtId: number,
+  ): Reservation[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM reservations
+         WHERE date_key = ? AND court_id = ? AND status = 'active'`,
+      )
+      .all(dateKey, courtId) as unknown as ReservationRow[]
+    return rows.map(mapReservation)
+  }
+
+  listActiveBetween(
+    startDateKey: string,
+    endDateKey: string,
+  ): Reservation[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM reservations
+         WHERE status = 'active' AND date_key >= ? AND date_key <= ?
+         ORDER BY date_key ASC, start_time ASC, court_id ASC`,
+      )
+      .all(startDateKey, endDateKey) as unknown as ReservationRow[]
+    return rows.map(mapReservation)
+  }
+
+  listAllActive(): Reservation[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM reservations
+         WHERE status = 'active'
+         ORDER BY date_key ASC, start_time ASC, court_id ASC`,
+      )
+      .all() as unknown as ReservationRow[]
+    return rows.map(mapReservation)
+  }
+
+  private requireById(id: number): Reservation {
+    const reservation = this.findById(id)
+    if (!reservation) throw notFoundError('La reserva no existe')
+    return reservation
+  }
+}
+
+export class SqliteSeriesRepository implements SeriesRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  createWithOccurrences(input: {
+    series: {
+      courtId: number
+      client: string
+      startDate: string
+      startTime: string
+      weeks: number
+      createdBy: number
+      createdAt: string
+    }
+    occurrences: Omit<NewReservation, 'seriesId'>[]
+  }): CreateSeriesResult {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const seriesResult = this.db
+        .prepare(
+          `INSERT INTO series (
+            court_id, client, start_date, start_time, weeks, state,
+            truncated_from, created_by, created_at
+          ) VALUES (?, ?, ?, ?, ?, 'active', NULL, ?, ?)`,
+        )
+        .run(
+          input.series.courtId,
+          input.series.client,
+          input.series.startDate,
+          input.series.startTime,
+          input.series.weeks,
+          input.series.createdBy,
+          input.series.createdAt,
+        )
+      const seriesId = asNumber(seriesResult.lastInsertRowid)
+      const insertReservation = this.db.prepare(
+        `INSERT INTO reservations (
+          date_key, start_time, end_time, court_id, client, deposit_cents,
+          note, paid, special, series_id, status, created_by, created_at,
+          updated_by, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, NULL, ?)`,
+      )
+      for (const occurrence of input.occurrences) {
+        insertReservation.run(
+          occurrence.dateKey,
+          occurrence.startTime,
+          occurrence.endTime,
+          occurrence.courtId,
+          occurrence.client,
+          occurrence.depositCents,
+          occurrence.note,
+          occurrence.paid ? 1 : 0,
+          occurrence.special ? 1 : 0,
+          seriesId,
+          occurrence.createdBy,
+          input.series.createdAt,
+          input.series.createdAt,
+        )
+      }
+
+      const seriesRow = this.db
+        .prepare('SELECT * FROM series WHERE id = ?')
+        .get(seriesId) as unknown as SeriesRow
+      const reservationRows = this.db
+        .prepare(
+          `SELECT * FROM reservations WHERE series_id = ?
+           ORDER BY date_key ASC, start_time ASC, court_id ASC`,
+        )
+        .all(seriesId) as unknown as ReservationRow[]
+
+      this.db.exec('COMMIT')
+      return {
+        series: mapSeries(seriesRow),
+        reservations: reservationRows.map(mapReservation),
+      }
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      rethrowReservationConstraint(error)
+    }
+  }
+
+  findById(id: number): Series | null {
+    const row = this.db
+      .prepare('SELECT * FROM series WHERE id = ?')
+      .get(id) as unknown as SeriesRow | undefined
+    return row ? mapSeries(row) : null
+  }
+
+  truncate(
+    id: number,
+    fromDateKey: string,
+    actorId: number,
+    at: string,
+  ): void {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      this.db
+        .prepare(
+          `UPDATE series SET state = 'truncated', truncated_from = ? WHERE id = ?`,
+        )
+        .run(fromDateKey, id)
+      this.db
+        .prepare(
+          `UPDATE reservations
+           SET status = 'cancelled', updated_by = ?, updated_at = ?
+           WHERE series_id = ? AND status = 'active' AND date_key >= ?`,
+        )
+        .run(actorId, at, id, fromDateKey)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  cancel(id: number, actorId: number, at: string): void {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      this.db
+        .prepare(`UPDATE series SET state = 'cancelled' WHERE id = ?`)
+        .run(id)
+      this.db
+        .prepare(
+          `UPDATE reservations
+           SET status = 'cancelled', updated_by = ?, updated_at = ?
+           WHERE series_id = ? AND status = 'active'`,
+        )
+        .run(actorId, at, id)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  count(): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS count FROM series')
+      .get() as unknown as { count: number }
+    return Number(row.count)
+  }
+}
