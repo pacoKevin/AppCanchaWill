@@ -30,12 +30,12 @@ Branch: `feat/gestion-turnos-persistente` · Delivery: work-unit commits, sin pu
 
 ## Tasks
 
-- [ ] T1 — Dominio, reloj/fechas, reglas de turnos y permisos (S2, S3, S4, S5, S7), con tests.
-- [ ] T2 — Puertos y adaptadores SQLite + seed de usuarios/canchas (S1, S2, S4, S10), commit.
-- [ ] T3 — Casos de uso de auth/sesión, agenda, reservas, series, mantenimiento, canchas y CSV (S1-S9), tests, commit.
-- [ ] T4 — Server Actions, route handler CSV, guardas de `/agenda` y login real (S1, S3, S9), commit.
-- [ ] T5 — Refactor UI en componentes: agenda desktop/mobile, modales, menú, toast (S6-S8), commit.
-- [ ] T6 — Limpieza de config, build/typecheck/tests, verificación final, commit.
+- [x] T1 — Dominio, reloj/fechas, reglas de turnos y permisos (S2, S3, S4, S5, S7), con tests. Evidencia: commit `7a51269`, `tests/domain.test.ts`.
+- [x] T2 — Puertos y adaptadores SQLite + seed de usuarios/canchas (S1, S2, S4, S10), commit. Evidencia: commit `7a51269`, `infrastructure/persistence/sqlite/*`.
+- [x] T3 — Casos de uso de auth/sesión, agenda, reservas, series, mantenimiento, canchas y CSV (S1-S9), tests, commit. Evidencia: commit `7a51269`, `tests/auth.test.ts`, `tests/reservations.test.ts`, `tests/series.test.ts`, `tests/admin.test.ts`.
+- [x] T4 — Server Actions, route handler CSV, guardas de `/agenda` y login real (S1, S3, S9), commit. Evidencia: commit `d1edfb6`, `app/actions.ts`, `app/api/export/route.ts`, `lib/server/session.ts`.
+- [x] T5 — Refactor UI en componentes: agenda desktop/mobile, modales, menú, toast (S6-S8), commit. Evidencia: commit `d1edfb6`, `components/agenda/*`, `components/login-screen.tsx`.
+- [x] T6 — Limpieza de config, build/typecheck/tests, verificación final, commit. Evidencia: commit `d1edfb6`; `next.config.mjs` sin `ignoreBuildErrors`; typecheck, 31 tests, build y smoke HTTP verificados.
 
 ## Log
 
@@ -43,3 +43,8 @@ Branch: `feat/gestion-turnos-persistente` · Delivery: work-unit commits, sin pu
 - L2 (usuario): confirmó alcance: 2 cuentas pre-registradas con contraseña, seña/pagado informativos persistidos, un solo club, solo Admin y Operador usan la app, sin cobro online ni notificaciones; deploy por decidir (posible AWS Amplify) y recién al terminar la lógica.
 - L3 (usuario): "finalizar turno" es el botón de pagado del modal; Admin puede hacer todo; configuración fija (3 canchas, 18-23 lun-vie, especiales sáb/dom); "el operario puede user todo los modales de reserva o reservas especiales para crear un reserva."
 - L4 (usuario): "si, necesito crear una logica funcional y dinamica para ese diseño separar en componentes si es necesarios, aplicar clean arquitectura, no repetir codigo, y alta escalabilidad". Aprobado el inicio de implementación.
+- L5 (backend): T1-T3 implementados en commit `7a51269`: dominio puro (tipos, reglas de turnos, permisos, errores), puertos, adaptadores SQLite con seed de Admin/Operador y 3 canchas, casos de uso de auth/sesión, agenda, reservas, series, mantenimiento, canchas y CSV; tests de dominio y casos de uso con Vitest. Seña en centavos, cancelación lógica con índice único parcial para slots activos, hash de contraseña con `scrypt`, tokens de sesión hasheados en SHA-256.
+- L6 (presentación): T4-T6 implementados en commit `d1edfb6`: Server Actions (`app/actions.ts`), guardas de sesión (`lib/server/session.ts`), endpoint CSV autenticado, login real con `useActionState`, agenda server-rendered conectada a casos de uso y UI separada en `components/agenda/*` (workspace, header, navegador de semanas, resumen, tabla desktop, agenda mobile, slot, modal de reserva, modales de mantenimiento/nombres, shell y toast). Colores de series determinísticos por `seriesId`; se descartó estado `concurrentColor` del prototipo. Se quitó `typescript.ignoreBuildErrors` de `next.config.mjs`.
+- L7 (fix): el guard de errores en `app/actions.ts` y `app/api/export/route.ts` pasó de `instanceof AppError` a `isAppError()` estructural en `domain/errors.ts` porque el contenedor global podía lanzar `AppError` desde otro chunk del bundle de Next y el export de Operador devolvía 500 en lugar de 403. Agregado test en `tests/domain.test.ts`.
+- L8 (verificación): `npx tsc --noEmit` sin errores; `npm test` 5 archivos / 31 tests OK; `npm run build` OK (Next 16.4.6, rutas `ƒ /`, `ƒ /agenda`, `ƒ /api/export`); smoke HTTP contra build de producción con DB temporal: `/agenda` sin sesión 307 a `/`, login inválido 200 con error y sin cookie, login Admin/Operador 303 a `/agenda` con cookie, agenda renderiza rol/canchas/días/resumen/turnos especiales/navegación, `/` con sesión redirige a `/agenda`, `/api/export` 401 sin sesión, 200 con BOM UTF-8 y filename `reservas-` para Admin, 403 para Operador. No se ejecutó E2E de navegador sobre las Server Actions de guardar/cancelar series/mantenimiento: son wrappers finos sobre casos de uso cubiertos por tests y por typecheck/build.
+- L9 (estado): push, PR y deploy quedan pendientes de decisión del usuario. Base local por defecto `.data/cancha-clara.db`; credenciales de desarrollo semilla `admin/admin1234` y `operador/operador1234`, sobreescribibles con `SEED_ADMIN_PASSWORD` y `SEED_OPERATOR_PASSWORD` en el primer seed.
