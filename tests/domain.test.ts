@@ -13,7 +13,7 @@ import {
   seriesDates,
   timeToMinutes,
 } from '@/domain/schedule'
-import { AppError } from '@/domain/errors'
+import { AppError, isAppError } from '@/domain/errors'
 import {
   formatMoney,
   parseDepositInput,
@@ -225,6 +225,18 @@ describe('booking normalization and money', () => {
 })
 
 describe('permission matrix', () => {
+  it('recognizes AppError structurally across bundle boundaries', () => {
+    expect(isAppError(new AppError('FORBIDDEN', 'no'))).toBe(true)
+    const foreign = Object.assign(new Error('no'), {
+      name: 'AppError',
+      code: 'FORBIDDEN',
+    })
+    expect(isAppError(foreign)).toBe(true)
+    expect(isAppError(new Error('inesperado'))).toBe(false)
+    expect(isAppError(null)).toBe(false)
+    expect(isAppError({ code: 'FORBIDDEN' })).toBe(false)
+  })
+
   it('grants admin all and limits operator to approved actions', () => {
     expect(can('admin', 'series:manage')).toBe(true)
     expect(can('admin', 'export:csv')).toBe(true)

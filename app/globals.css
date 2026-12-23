@@ -357,3 +357,15 @@ h1 { margin: 0; font-size: clamp(25px, 3vw, 33px); line-height: 1.2; letter-spac
   .modal-actions .button { padding: 0 10px; font-size: 12px; }
   .paid-button { font-size: 11px; }
 }
+
+.form-feedback { margin: 16px 0 0; border: 1px solid #e0cbc7; border-radius: 8px; padding: 10px 12px; background: #f8ebe8; color: #8a4037; font-size: 13px; line-height: 1.5; }
+.button:disabled, .paid-button:disabled { opacity: .55; cursor: not-allowed; }
+.button:disabled:hover, .paid-button:disabled:hover { background: inherit; border-color: inherit; }
+.header-dropdown form { margin: 0; }
+.booking-modal input:disabled, .booking-modal select:disabled, .booking-modal textarea:disabled { background: var(--muted); color: var(--muted-foreground); cursor: not-allowed; }
+.series-panel { margin-top: 18px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--background); }
+.series-panel p { margin: 0 0 10px; color: var(--muted-foreground); font-size: 12px; }
+.series-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.series-panel-actions .button { min-height: 36px; padding: 0 10px; font-size: 12px; }
+.series-panel-actions .button-danger { margin-right: 0; }
+.login-submit:disabled { opacity: .7; cursor: wait; }

@@ -1,0 +1,169 @@
+'use server'
+
+import { redirect } from 'next/navigation'
+import { revalidatePath } from 'next/cache'
+import { isAppError } from '@/domain/errors'
+import { formatShortDate } from '@/domain/schedule'
+import type {
+  ActionResult,
+  LoginState,
+  SaveBookingPayload,
+} from '@/lib/action-types'
+import {
+  clearSessionCookie,
+  getCurrentUser,
+  getSessionToken,
+  setSessionCookie,
+} from '@/lib/server/session'
+import { getContainer } from '@/infrastructure/container'
+
+function errorResult(error: unknown): ActionResult {
+  if (isAppError(error)) {
+    return { ok: false, error: error.message }
+  }
+  console.error(error)
+  return {
+    ok: false,
+    error: 'Ocurrió un error inesperado. Intentá de nuevo.',
+  }
+}
+
+export async function loginAction(
+  _previousState: LoginState,
+  formData: FormData,
+): Promise<LoginState> {
+  const role = formData.get('role')
+  const password = formData.get('password')
+  let result
+  try {
+    result = getContainer().login.execute({ role, password })
+  } catch (error) {
+    if (isAppError(error)) return { error: error.message }
+    console.error(error)
+    return { error: 'No se pudo iniciar sesión. Intentá de nuevo.' }
+  }
+  await setSessionCookie(result.token)
+  redirect('/agenda')
+}
+
+export async function logoutAction(): Promise<void> {
+  const token = await getSessionToken()
+  getContainer().logout.execute(token)
+  await clearSessionCookie()
+  redirect('/')
+}
+
+export async function saveBookingAction(
+  payload: SaveBookingPayload,
+): Promise<ActionResult> {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
+
+  try {
+    const container = getContainer()
+    let message: string
+    if (payload.id !== undefined) {
+      container.updateReservation.execute(user, {
+        id: payload.id,
+        dateKey: payload.dateKey,
+        startTime: payload.startTime,
+        endTime: payload.endTime ?? null,
+        courtId: payload.courtId,
+        client: payload.client,
+        deposit: payload.deposit,
+        note: payload.note ?? '',
+        paid: Boolean(payload.paid),
+      })
+      message = 'Reserva actualizada'
+    } else if (payload.repeatWeekly) {
+      container.createSeries.execute(user, payload)
+      message = 'Reserva guardada y repetida por 6 semanas'
+    } else {
+      container.createReservation.execute(user, payload)
+      message = 'Reserva guardada'
+    }
+    revalidatePath('/agenda')
+    return { ok: true, message }
+  } catch (error) {
+    return errorResult(error)
+  }
+}
+
+export async function cancelReservationAction(
+  reservationId: number,
+): Promise<ActionResult> {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
+  try {
+    getContainer().cancelReservation.execute(user, reservationId)
+    revalidatePath('/agenda')
+    return { ok: true, message: 'Reserva cancelada' }
+  } catch (error) {
+    return errorResult(error)
+  }
+}
+
+export async function truncateSeriesAction(
+  seriesId: number,
+  fromDateKey: string,
+): Promise<ActionResult> {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
+  try {
+    getContainer().truncateSeries.execute(user, { seriesId, fromDateKey })
+    revalidatePath('/agenda')
+    return {
+      ok: true,
+      message: `Serie truncada desde el ${formatShortDate(fromDateKey)}`,
+    }
+  } catch (error) {
+    return errorResult(error)
+  }
+}
+
+export async function cancelSeriesAction(
+  seriesId: number,
+): Promise<ActionResult> {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
+  try {
+    getContainer().cancelSeries.execute(user, seriesId)
+    revalidatePath('/agenda')
+    return { ok: true, message: 'Serie cancelada' }
+  } catch (error) {
+    return errorResult(error)
+  }
+}
+
+export async function toggleMaintenanceAction(
+  courtId: number,
+): Promise<ActionResult> {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
+  try {
+    const result = getContainer().toggleMaintenance.execute(user, courtId)
+    revalidatePath('/agenda')
+    return {
+      ok: true,
+      message: result.active
+        ? `${result.court.name} está en mantenimiento`
+        : `${result.court.name} volvió a estar disponible`,
+    }
+  } catch (error) {
+    return errorResult(error)
+  }
+}
+
+export async function renameCourtsAction(
+  names: string[],
+): Promise<ActionResult> {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
+  try {
+    getContainer().renameCourts.execute(user, names)
+    revalidatePath('/agenda')
+    return { ok: true, message: 'Nombres de canchas actualizados' }
+  } catch (error) {
+    return errorResult(error)
+  }
+}
