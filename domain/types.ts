@@ -34,6 +34,7 @@ export interface Reservation {
   paid: boolean
   special: boolean
   seriesId: number | null
+  seriesColorIndex: number | null
   status: ReservationStatus
   createdBy: number
   createdAt: string
@@ -48,6 +49,7 @@ export interface Series {
   startDate: string
   startTime: string
   weeks: number
+  colorIndex: number | null
   state: SeriesState
   truncatedFrom: string | null
   createdBy: number

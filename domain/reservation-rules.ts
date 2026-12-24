@@ -20,6 +20,22 @@ export interface RawBookingInput {
   paid?: unknown
   special?: unknown
   endTime?: unknown
+  seriesColor?: unknown
+}
+
+export const SERIES_COLOR_COUNT = 10
+
+export function normalizeSeriesColor(raw: unknown): number {
+  if (raw === undefined || raw === null) return 0
+  const colorIndex = Number(raw)
+  if (
+    !Number.isInteger(colorIndex) ||
+    colorIndex < 0 ||
+    colorIndex >= SERIES_COLOR_COUNT
+  ) {
+    throw validationError('El color de la serie no es válido')
+  }
+  return colorIndex
 }
 
 export interface NormalizedBooking {

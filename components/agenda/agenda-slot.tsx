@@ -6,23 +6,7 @@ import { formatMoney } from '@/domain/reservation-rules'
 import { formatLongDate, formatShortDate } from '@/domain/schedule'
 import type { Maintenance, Reservation } from '@/domain/types'
 import type { SlotDescriptor } from './agenda-types'
-
-const SERIES_COLORS = [
-  '#dcebe1',
-  '#e8e1f3',
-  '#f4e4d2',
-  '#dce8f1',
-  '#f3dfe3',
-  '#eee9d6',
-  '#d8eceb',
-  '#e9e0d5',
-  '#e1e7d7',
-  '#f1e1d5',
-]
-
-function getSeriesColor(seriesId: number): string {
-  return SERIES_COLORS[Math.abs(seriesId) % SERIES_COLORS.length]
-}
+import { getSeriesColor } from './series-colors'
 
 interface AgendaSlotProps {
   slot: SlotDescriptor
@@ -59,7 +43,10 @@ export function AgendaSlot({
 
   const style = isSeries
     ? ({
-        '--concurrent-color': getSeriesColor(booking.seriesId as number),
+        '--concurrent-color': getSeriesColor(
+          booking.seriesColorIndex,
+          booking.seriesId as number,
+        ),
       } as CSSProperties)
     : undefined
 

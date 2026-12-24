@@ -25,6 +25,7 @@ import {
   type SlotDescriptor,
 } from './agenda-types'
 import { ModalCloseButton, ModalShell } from './modal-shell'
+import { SERIES_COLORS } from './series-colors'
 
 export type ReservationModalInitial =
   | {
@@ -93,6 +94,7 @@ export function ReservationModal({
     reservation?.paid ?? prefill?.paid ?? false,
   )
   const [repeatWeekly, setRepeatWeekly] = useState(false)
+  const [seriesColor, setSeriesColor] = useState(0)
   const [specialDate, setSpecialDate] = useState(
     reservation?.dateKey ?? slot?.dateKey ?? weekDays[0]?.dateKey ?? '',
   )
@@ -188,6 +190,7 @@ export function ReservationModal({
     }
     if (canRepeat && repeatWeekly) {
       payload.repeatWeekly = true
+      payload.seriesColor = seriesColor
     }
     void runAction(() => saveBookingAction(payload))
   }
@@ -408,12 +411,27 @@ export function ReservationModal({
               />
               <span>
                 <strong>Repetir semanalmente</strong>
-                <small>
-                  Se crearán 6 turnos semanales a partir de esta fecha,
-                  validando que todos estén libres.
-                </small>
               </span>
             </label>
+            {repeatWeekly && (
+              <fieldset className="concurrent-color-picker">
+                <legend>Color para las reservas repetidas</legend>
+                <div className="concurrent-color-options">
+                  {SERIES_COLORS.map((color, index) => (
+                    <button
+                      key={color}
+                      type="button"
+                      className="concurrent-color-option"
+                      role="radio"
+                      aria-checked={seriesColor === index}
+                      aria-label={`Color ${index + 1}`}
+                      style={{ backgroundColor: color }}
+                      onClick={() => setSeriesColor(index)}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            )}
           </div>
         )}
 

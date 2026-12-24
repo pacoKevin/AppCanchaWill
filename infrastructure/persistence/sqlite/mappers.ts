@@ -35,6 +35,7 @@ export interface ReservationRow {
   paid: number
   special: number
   series_id: number | null
+  series_color_index?: number | null
   status: string
   created_by: number
   created_at: string
@@ -49,6 +50,7 @@ export interface SeriesRow {
   start_date: string
   start_time: string
   weeks: number
+  color_index?: number | null
   state: string
   truncated_from: string | null
   created_by: number
@@ -93,6 +95,11 @@ export function mapReservation(row: ReservationRow): Reservation {
       row.series_id === null || row.series_id === undefined
         ? null
         : Number(row.series_id),
+    seriesColorIndex:
+      row.series_color_index === null ||
+      row.series_color_index === undefined
+        ? null
+        : Number(row.series_color_index),
     status: row.status as Reservation['status'],
     createdBy: Number(row.created_by),
     createdAt: row.created_at,
@@ -112,6 +119,10 @@ export function mapSeries(row: SeriesRow): Series {
     startDate: row.start_date,
     startTime: row.start_time,
     weeks: Number(row.weeks),
+    colorIndex:
+      row.color_index === null || row.color_index === undefined
+        ? null
+        : Number(row.color_index),
     state: row.state as Series['state'],
     truncatedFrom: row.truncated_from,
     createdBy: Number(row.created_by),

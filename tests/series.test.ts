@@ -1,5 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
+import { createContainer } from '@/infrastructure/container'
+import { openDatabase } from '@/infrastructure/persistence/sqlite/database'
 import {
+  TEST_PASSWORDS,
   bookingInput,
   createTestEnvironment,
   loginAs,
@@ -48,6 +55,120 @@ describe('recurring series use cases', () => {
       })
     }
     expect(first.seriesId).toBe(result.series.id)
+  })
+
+  it('persists the selected color for the series and all its occurrences', async () => {
+    const { container } = createTestEnvironment()
+    const admin = await loginAs(container, 'admin')
+
+    const result = container.createSeries.execute(
+      admin,
+      bookingInput({ seriesColor: 4 }),
+    )
+
+    expect(result.series.colorIndex).toBe(4)
+    expect(
+      result.reservations.every(
+        (reservation) => reservation.seriesColorIndex === 4,
+      ),
+    ).toBe(true)
+    expect(
+      container.repositories.series.findById(result.series.id)?.colorIndex,
+    ).toBe(4)
+    const laterWeek = container.getWeekAgenda.execute(admin, '2027-01-06')
+    expect(laterWeek.reservations[0]?.seriesColorIndex).toBe(4)
+  })
+
+  it('defaults the series color to the first palette color when omitted', async () => {
+    const { container } = createTestEnvironment()
+    const admin = await loginAs(container, 'admin')
+
+    const result = container.createSeries.execute(admin, bookingInput())
+
+    expect(result.series.colorIndex).toBe(0)
+    expect(
+      result.reservations.every(
+        (reservation) => reservation.seriesColorIndex === 0,
+      ),
+    ).toBe(true)
+  })
+
+  it('rejects invalid series colors without creating any series', async () => {
+    const { container } = createTestEnvironment()
+    const admin = await loginAs(container, 'admin')
+
+    for (const seriesColor of [10, -1, 'blue']) {
+      expectAppError(
+        () =>
+          container.createSeries.execute(admin, bookingInput({ seriesColor })),
+        'VALIDATION',
+      )
+    }
+    expect(container.repositories.series.count()).toBe(0)
+    expect(
+      container.getWeekAgenda.execute(admin, SERIES_START).reservations,
+    ).toHaveLength(0)
+  })
+
+  it('leaves seriesColorIndex null for a single reservation', async () => {
+    const { container } = createTestEnvironment()
+    const admin = await loginAs(container, 'admin')
+
+    const created = container.createReservation.execute(admin, bookingInput())
+
+    expect(created.seriesColorIndex).toBeNull()
+    expect(
+      container.getWeekAgenda.execute(admin, SERIES_START).reservations[0]
+        ?.seriesColorIndex,
+    ).toBeNull()
+  })
+
+  it('migrates an existing database by adding the nullable series color column', () => {
+    const tempDir = mkdtempSync(
+      path.join(tmpdir(), 'cancha-clara-series-color-'),
+    )
+    const dbPath = path.join(tempDir, 'legacy.db')
+    try {
+      const legacy = new DatabaseSync(dbPath)
+      legacy.exec(`
+        CREATE TABLE series (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          court_id INTEGER NOT NULL,
+          client TEXT NOT NULL,
+          start_date TEXT NOT NULL,
+          start_time TEXT NOT NULL,
+          weeks INTEGER NOT NULL,
+          state TEXT NOT NULL CHECK (state IN ('active', 'truncated', 'cancelled')),
+          truncated_from TEXT,
+          created_by INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        INSERT INTO series (
+          court_id, client, start_date, start_time, weeks, state,
+          truncated_from, created_by, created_at
+        ) VALUES (0, 'Serie vieja', '2026-12-23', '18:00', 6, 'active', NULL, 1, '2026-12-01T00:00:00.000Z');
+      `)
+      legacy.close()
+
+      const db = openDatabase(dbPath, { seedPasswords: TEST_PASSWORDS })
+      try {
+        const columns = db
+          .prepare('PRAGMA table_info(series)')
+          .all() as unknown as { name: string }[]
+        expect(columns.some((column) => column.name === 'color_index')).toBe(
+          true,
+        )
+        const container = createContainer(db)
+        expect(container.repositories.series.findById(1)).toMatchObject({
+          client: 'Serie vieja',
+          colorIndex: null,
+        })
+      } finally {
+        db.close()
+      }
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true })
+    }
   })
 
   it('is atomic: one conflicting future week prevents creating any occurrence', async () => {

@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS series (
   start_date TEXT NOT NULL,
   start_time TEXT NOT NULL,
   weeks INTEGER NOT NULL,
+  color_index INTEGER,
   state TEXT NOT NULL CHECK (state IN ('active', 'truncated', 'cancelled')),
   truncated_from TEXT,
   created_by INTEGER NOT NULL REFERENCES users(id),
@@ -138,8 +139,18 @@ export function openDatabase(
     db.exec('PRAGMA journal_mode = WAL;')
   }
   db.exec(SCHEMA)
+  migrateDatabase(db)
   seedDatabase(db, options)
   return db
+}
+
+function migrateDatabase(db: DatabaseSync): void {
+  const seriesColumns = db
+    .prepare('PRAGMA table_info(series)')
+    .all() as unknown as { name: string }[]
+  if (!seriesColumns.some((column) => column.name === 'color_index')) {
+    db.exec('ALTER TABLE series ADD COLUMN color_index INTEGER')
+  }
 }
 
 function seedDatabase(db: DatabaseSync, options: OpenDatabaseOptions): void {

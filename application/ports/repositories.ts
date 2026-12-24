@@ -104,6 +104,7 @@ export interface NewSeries {
   startDate: string
   startTime: string
   weeks: number
+  colorIndex: number
   createdBy: number
   createdAt: string
 }

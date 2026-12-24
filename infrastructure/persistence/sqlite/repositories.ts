@@ -14,6 +14,7 @@ import type {
   CreateSeriesResult,
   MaintenanceRepository,
   NewReservation,
+  NewSeries,
   PasswordResetRepository,
   ReservationRepository,
   ReservationUpdate,
@@ -229,7 +230,12 @@ export class SqliteReservationRepository implements ReservationRepository {
 
   findById(id: number): Reservation | null {
     const row = this.db
-      .prepare('SELECT * FROM reservations WHERE id = ?')
+      .prepare(
+        `SELECT r.*, s.color_index AS series_color_index
+         FROM reservations r
+         LEFT JOIN series s ON s.id = r.series_id
+         WHERE r.id = ?`,
+      )
       .get(id) as unknown as ReservationRow | undefined
     return row ? mapReservation(row) : null
   }
@@ -318,8 +324,10 @@ export class SqliteReservationRepository implements ReservationRepository {
   ): Reservation[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM reservations
-         WHERE date_key = ? AND court_id = ? AND status = 'active'`,
+        `SELECT r.*, s.color_index AS series_color_index
+         FROM reservations r
+         LEFT JOIN series s ON s.id = r.series_id
+         WHERE r.date_key = ? AND r.court_id = ? AND r.status = 'active'`,
       )
       .all(dateKey, courtId) as unknown as ReservationRow[]
     return rows.map(mapReservation)
@@ -331,9 +339,11 @@ export class SqliteReservationRepository implements ReservationRepository {
   ): Reservation[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM reservations
-         WHERE status = 'active' AND date_key >= ? AND date_key <= ?
-         ORDER BY date_key ASC, start_time ASC, court_id ASC`,
+        `SELECT r.*, s.color_index AS series_color_index
+         FROM reservations r
+         LEFT JOIN series s ON s.id = r.series_id
+         WHERE r.status = 'active' AND r.date_key >= ? AND r.date_key <= ?
+         ORDER BY r.date_key ASC, r.start_time ASC, r.court_id ASC`,
       )
       .all(startDateKey, endDateKey) as unknown as ReservationRow[]
     return rows.map(mapReservation)
@@ -342,9 +352,11 @@ export class SqliteReservationRepository implements ReservationRepository {
   listAllActive(): Reservation[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM reservations
-         WHERE status = 'active'
-         ORDER BY date_key ASC, start_time ASC, court_id ASC`,
+        `SELECT r.*, s.color_index AS series_color_index
+         FROM reservations r
+         LEFT JOIN series s ON s.id = r.series_id
+         WHERE r.status = 'active'
+         ORDER BY r.date_key ASC, r.start_time ASC, r.court_id ASC`,
       )
       .all() as unknown as ReservationRow[]
     return rows.map(mapReservation)
@@ -361,15 +373,7 @@ export class SqliteSeriesRepository implements SeriesRepository {
   constructor(private readonly db: DatabaseSync) {}
 
   createWithOccurrences(input: {
-    series: {
-      courtId: number
-      client: string
-      startDate: string
-      startTime: string
-      weeks: number
-      createdBy: number
-      createdAt: string
-    }
+    series: NewSeries
     occurrences: Omit<NewReservation, 'seriesId'>[]
   }): CreateSeriesResult {
     this.db.exec('BEGIN IMMEDIATE')
@@ -377,9 +381,9 @@ export class SqliteSeriesRepository implements SeriesRepository {
       const seriesResult = this.db
         .prepare(
           `INSERT INTO series (
-            court_id, client, start_date, start_time, weeks, state,
-            truncated_from, created_by, created_at
-          ) VALUES (?, ?, ?, ?, ?, 'active', NULL, ?, ?)`,
+            court_id, client, start_date, start_time, weeks, color_index,
+            state, truncated_from, created_by, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, 'active', NULL, ?, ?)`,
         )
         .run(
           input.series.courtId,
@@ -387,6 +391,7 @@ export class SqliteSeriesRepository implements SeriesRepository {
           input.series.startDate,
           input.series.startTime,
           input.series.weeks,
+          input.series.colorIndex,
           input.series.createdBy,
           input.series.createdAt,
         )
@@ -421,8 +426,11 @@ export class SqliteSeriesRepository implements SeriesRepository {
         .get(seriesId) as unknown as SeriesRow
       const reservationRows = this.db
         .prepare(
-          `SELECT * FROM reservations WHERE series_id = ?
-           ORDER BY date_key ASC, start_time ASC, court_id ASC`,
+          `SELECT r.*, s.color_index AS series_color_index
+           FROM reservations r
+           LEFT JOIN series s ON s.id = r.series_id
+           WHERE r.series_id = ?
+           ORDER BY r.date_key ASC, r.start_time ASC, r.court_id ASC`,
         )
         .all(seriesId) as unknown as ReservationRow[]
 

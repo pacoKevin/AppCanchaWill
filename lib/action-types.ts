@@ -22,4 +22,5 @@ export interface SaveBookingPayload {
   special?: boolean
   endTime?: string | null
   repeatWeekly?: boolean
+  seriesColor?: number
 }

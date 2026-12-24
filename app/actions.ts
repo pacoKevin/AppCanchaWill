@@ -109,7 +109,7 @@ export async function saveBookingAction(
       message = 'Reserva actualizada'
     } else if (payload.repeatWeekly) {
       container.createSeries.execute(user, payload)
-      message = 'Reserva guardada y repetida por 6 semanas'
+      message = 'Reserva guardada y repetida semanalmente'
     } else {
       container.createReservation.execute(user, payload)
       message = 'Reserva guardada'

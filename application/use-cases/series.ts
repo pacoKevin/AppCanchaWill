@@ -7,6 +7,7 @@ import {
 import { assertCan } from '@/domain/permissions'
 import {
   normalizeBooking,
+  normalizeSeriesColor,
   type RawBookingInput,
 } from '@/domain/reservation-rules'
 import {
@@ -36,6 +37,7 @@ export class CreateSeriesUseCase {
   execute(actor: User, raw: RawBookingInput): CreateSeriesResult {
     assertCan(actor.role, 'series:manage')
     const booking = normalizeBooking(raw)
+    const colorIndex = normalizeSeriesColor(raw.seriesColor)
     if (booking.special) {
       throw validationError(
         'Los turnos especiales no se pueden repetir semanalmente',
@@ -70,6 +72,7 @@ export class CreateSeriesUseCase {
         startDate: booking.dateKey,
         startTime: booking.startTime,
         weeks: SERIES_WEEKS,
+        colorIndex,
         createdBy: actor.id,
         createdAt: now,
       },
