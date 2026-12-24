@@ -2,6 +2,7 @@ import { conflictError, notFoundError } from '@/domain/errors'
 import { intervalsOverlap } from '@/domain/reservation-rules'
 import { formatLongDate } from '@/domain/schedule'
 import type { NormalizedBooking } from '@/domain/reservation-rules'
+import type { Court } from '@/domain/types'
 import type {
   CourtRepository,
   MaintenanceRepository,
@@ -14,29 +15,29 @@ export interface BookingGuardDependencies {
   reservations: ReservationRepository
 }
 
-export function getCourtOrThrow(
+export async function getCourtOrThrow(
   courts: CourtRepository,
   courtId: number,
-) {
-  const court = courts.list().find((item) => item.id === courtId)
+): Promise<Court> {
+  const court = (await courts.list()).find((item) => item.id === courtId)
   if (!court) {
     throw notFoundError('La cancha seleccionada no existe')
   }
   return court
 }
 
-export function assertBookingAvailable(
+export async function assertBookingAvailable(
   deps: BookingGuardDependencies,
   booking: NormalizedBooking,
   options: {
     excludeReservationId?: number
     ignoreMaintenance?: boolean
   } = {},
-): void {
-  const court = getCourtOrThrow(deps.courts, booking.courtId)
+): Promise<void> {
+  const court = await getCourtOrThrow(deps.courts, booking.courtId)
 
   if (!options.ignoreMaintenance) {
-    const maintenance = deps.maintenance.findByCourtId(booking.courtId)
+    const maintenance = await deps.maintenance.findByCourtId(booking.courtId)
     if (maintenance) {
       throw conflictError(
         `${court.name} está en mantenimiento desde el ${formatLongDate(maintenance.startedOn)}`,
@@ -44,8 +45,11 @@ export function assertBookingAvailable(
     }
   }
 
-  const conflicts = deps.reservations
-    .listActiveByCourtAndDate(booking.dateKey, booking.courtId)
+  const activeReservations = await deps.reservations.listActiveByCourtAndDate(
+    booking.dateKey,
+    booking.courtId,
+  )
+  const conflicts = activeReservations
     .filter((reservation) => reservation.id !== options.excludeReservationId)
     .some((reservation) =>
       intervalsOverlap(

@@ -34,10 +34,10 @@ interface ReservationDependencies extends BookingGuardDependencies {
 export class CreateReservationUseCase {
   constructor(private readonly deps: ReservationDependencies) {}
 
-  execute(actor: User, raw: RawBookingInput): Reservation {
+  async execute(actor: User, raw: RawBookingInput): Promise<Reservation> {
     assertCan(actor.role, 'reservation:create')
     const booking = normalizeBooking(raw)
-    assertBookingAvailable(this.deps, booking)
+    await assertBookingAvailable(this.deps, booking)
     return this.deps.reservations.create({
       ...booking,
       seriesId: null,
@@ -49,8 +49,8 @@ export class CreateReservationUseCase {
 export class UpdateReservationUseCase {
   constructor(private readonly deps: ReservationDependencies) {}
 
-  execute(actor: User, raw: RawReservationUpdate): Reservation {
-    const existing = this.deps.reservations.findById(Number(raw.id))
+  async execute(actor: User, raw: RawReservationUpdate): Promise<Reservation> {
+    const existing = await this.deps.reservations.findById(Number(raw.id))
     if (!existing || existing.status !== 'active') {
       throw notFoundError('La reserva no existe o ya fue cancelada')
     }
@@ -107,7 +107,7 @@ export class UpdateReservationUseCase {
       booking.dateKey === existing.dateKey &&
       booking.startTime === existing.startTime &&
       booking.courtId === existing.courtId
-    assertBookingAvailable(this.deps, booking, {
+    await assertBookingAvailable(this.deps, booking, {
       excludeReservationId: existing.id,
       ignoreMaintenance: sameSlot,
     })
@@ -124,13 +124,13 @@ export class CancelReservationUseCase {
     private readonly deps: Pick<ReservationRepository, 'findById' | 'cancel'>,
   ) {}
 
-  execute(actor: User, rawId: number): void {
+  async execute(actor: User, rawId: number): Promise<void> {
     assertCan(actor.role, 'reservation:cancel')
-    const existing = this.deps.findById(Number(rawId))
+    const existing = await this.deps.findById(Number(rawId))
     if (!existing || existing.status !== 'active') {
       throw notFoundError('La reserva no existe o ya fue cancelada')
     }
-    this.deps.cancel(existing.id, actor.id, new Date().toISOString())
+    await this.deps.cancel(existing.id, actor.id, new Date().toISOString())
   }
 }
 

@@ -34,7 +34,7 @@ interface SeriesDependencies extends BookingGuardDependencies {
 export class CreateSeriesUseCase {
   constructor(private readonly deps: SeriesDependencies) {}
 
-  execute(actor: User, raw: RawBookingInput): CreateSeriesResult {
+  async execute(actor: User, raw: RawBookingInput): Promise<CreateSeriesResult> {
     assertCan(actor.role, 'series:manage')
     const booking = normalizeBooking(raw)
     const colorIndex = normalizeSeriesColor(raw.seriesColor)
@@ -43,13 +43,13 @@ export class CreateSeriesUseCase {
         'Los turnos especiales no se pueden repetir semanalmente',
       )
     }
-    getCourtOrThrow(this.deps.courts, booking.courtId)
+    await getCourtOrThrow(this.deps.courts, booking.courtId)
 
     const dates = seriesDates(booking.dateKey, SERIES_WEEKS)
     const conflicts: string[] = []
     for (const dateKey of dates) {
       try {
-        assertBookingAvailable(this.deps, { ...booking, dateKey })
+        await assertBookingAvailable(this.deps, { ...booking, dateKey })
       } catch (error) {
         if (error instanceof AppError && error.code === 'CONFLICT') {
           conflicts.push(`${formatShortDate(dateKey)}: ${error.message}`)
@@ -95,12 +95,12 @@ export class CreateSeriesUseCase {
 export class TruncateSeriesUseCase {
   constructor(private readonly deps: { series: SeriesRepository }) {}
 
-  execute(
+  async execute(
     actor: User,
     input: { seriesId: number; fromDateKey: string },
-  ): void {
+  ): Promise<void> {
     assertCan(actor.role, 'series:manage')
-    const series = this.deps.series.findById(Number(input.seriesId))
+    const series = await this.deps.series.findById(Number(input.seriesId))
     if (!series) throw notFoundError('La serie no existe')
     if (series.state === 'cancelled') {
       throw conflictError('La serie ya está cancelada')
@@ -108,7 +108,7 @@ export class TruncateSeriesUseCase {
     if (!isValidDateKey(input.fromDateKey)) {
       throw validationError('La fecha de corte no es válida')
     }
-    this.deps.series.truncate(
+    await this.deps.series.truncate(
       series.id,
       input.fromDateKey,
       actor.id,
@@ -120,14 +120,14 @@ export class TruncateSeriesUseCase {
 export class CancelSeriesUseCase {
   constructor(private readonly deps: { series: SeriesRepository }) {}
 
-  execute(actor: User, rawSeriesId: number): void {
+  async execute(actor: User, rawSeriesId: number): Promise<void> {
     assertCan(actor.role, 'series:manage')
-    const series = this.deps.series.findById(Number(rawSeriesId))
+    const series = await this.deps.series.findById(Number(rawSeriesId))
     if (!series) throw notFoundError('La serie no existe')
     if (series.state === 'cancelled') {
       throw conflictError('La serie ya está cancelada')
     }
-    this.deps.series.cancel(
+    await this.deps.series.cancel(
       series.id,
       actor.id,
       new Date().toISOString(),

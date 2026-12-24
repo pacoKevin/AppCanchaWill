@@ -33,11 +33,11 @@ export interface LoginResult {
 export class LoginUseCase {
   constructor(private readonly deps: AuthDependencies) {}
 
-  execute(input: { role: unknown; password: unknown }): LoginResult {
+  async execute(input: { role: unknown; password: unknown }): Promise<LoginResult> {
     if (!isRole(input.role) || typeof input.password !== 'string') {
       throw new AppError('UNAUTHENTICATED', INVALID_CREDENTIALS)
     }
-    const user = this.deps.users.findByRole(input.role)
+    const user = await this.deps.users.findByRole(input.role)
     if (!user || !input.password) {
       throw new AppError('UNAUTHENTICATED', INVALID_CREDENTIALS)
     }
@@ -47,8 +47,8 @@ export class LoginUseCase {
 
     if (this.deps.passwordHasher.verify(input.password, user.passwordHash)) {
       const token = this.deps.tokenService.generate()
-      this.deps.sessions.deleteExpired(nowIso)
-      this.deps.sessions.create({
+      await this.deps.sessions.deleteExpired(nowIso)
+      await this.deps.sessions.create({
         tokenHash: this.deps.tokenService.hash(token),
         userId: user.id,
         expiresAt: new Date(now.getTime() + SESSION_TTL_MS).toISOString(),
@@ -61,11 +61,11 @@ export class LoginUseCase {
       }
     }
 
-    if (this.deps.accessCodes.consume(user.id, input.password, nowIso)) {
+    if (await this.deps.accessCodes.consume(user.id, input.password, nowIso)) {
       const token = this.deps.tokenService.generate()
-      this.deps.passwordResets.deleteExpired(nowIso)
-      this.deps.passwordResets.deleteByUserId(user.id)
-      this.deps.passwordResets.create({
+      await this.deps.passwordResets.deleteExpired(nowIso)
+      await this.deps.passwordResets.deleteByUserId(user.id)
+      await this.deps.passwordResets.create({
         tokenHash: this.deps.tokenService.hash(token),
         userId: user.id,
         expiresAt: new Date(
@@ -92,14 +92,14 @@ export class AuthenticateSessionUseCase {
     >,
   ) {}
 
-  execute(token: string | null | undefined): User | null {
+  async execute(token: string | null | undefined): Promise<User | null> {
     if (!token) return null
-    const userId = this.deps.sessions.findValidUserId(
+    const userId = await this.deps.sessions.findValidUserId(
       this.deps.tokenService.hash(token),
       new Date().toISOString(),
     )
     if (userId === null) return null
-    const user = this.deps.users.findById(userId)
+    const user = await this.deps.users.findById(userId)
     if (!user) return null
     return { id: user.id, role: user.role }
   }
@@ -110,9 +110,11 @@ export class LogoutUseCase {
     private readonly deps: Pick<AuthDependencies, 'sessions' | 'tokenService'>,
   ) {}
 
-  execute(token: string | null | undefined): void {
+  async execute(token: string | null | undefined): Promise<void> {
     if (!token) return
-    this.deps.sessions.deleteByTokenHash(this.deps.tokenService.hash(token))
+    await this.deps.sessions.deleteByTokenHash(
+      this.deps.tokenService.hash(token),
+    )
   }
 }
 
@@ -125,14 +127,14 @@ export class ValidatePasswordResetUseCase {
     },
   ) {}
 
-  execute(token: string | null | undefined): User | null {
+  async execute(token: string | null | undefined): Promise<User | null> {
     if (!token) return null
-    const userId = this.deps.passwordResets.findValidUserId(
+    const userId = await this.deps.passwordResets.findValidUserId(
       this.deps.tokenService.hash(token),
       new Date().toISOString(),
     )
     if (userId === null) return null
-    const user = this.deps.users.findById(userId)
+    const user = await this.deps.users.findById(userId)
     if (!user) return null
     return { id: user.id, role: user.role }
   }
@@ -149,10 +151,10 @@ export class CompletePasswordResetUseCase {
     },
   ) {}
 
-  execute(
+  async execute(
     token: string | null | undefined,
     input: { password: unknown; confirm?: unknown },
-  ): User {
+  ): Promise<User> {
     if (!token) throw new AppError('UNAUTHENTICATED', INVALID_RESET_TOKEN)
 
     if (
@@ -168,24 +170,24 @@ export class CompletePasswordResetUseCase {
     }
 
     const tokenHash = this.deps.tokenService.hash(token)
-    const userId = this.deps.passwordResets.findValidUserId(
+    const userId = await this.deps.passwordResets.findValidUserId(
       tokenHash,
       new Date().toISOString(),
     )
     if (userId === null) {
       throw new AppError('UNAUTHENTICATED', INVALID_RESET_TOKEN)
     }
-    const user = this.deps.users.findById(userId)
+    const user = await this.deps.users.findById(userId)
     if (!user) {
       throw new AppError('UNAUTHENTICATED', INVALID_RESET_TOKEN)
     }
 
-    this.deps.users.updatePasswordHash(
+    await this.deps.users.updatePasswordHash(
       user.id,
       this.deps.passwordHasher.hash(input.password),
     )
-    this.deps.passwordResets.deleteByUserId(user.id)
-    this.deps.sessions.deleteByUserId(user.id)
+    await this.deps.passwordResets.deleteByUserId(user.id)
+    await this.deps.sessions.deleteByUserId(user.id)
     return { id: user.id, role: user.role }
   }
 }

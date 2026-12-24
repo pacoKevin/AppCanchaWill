@@ -6,12 +6,12 @@ import {
 } from './helpers/test-env'
 import { expectAppError } from './helpers/assertions'
 
-describe('reservation use cases', () => {
+describe('reservation use cases', async () => {
   it('persists a reservation and retrieves it in the week agenda', async () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
 
-    const created = container.createReservation.execute(admin, bookingInput())
+    const created = await container.createReservation.execute(admin, bookingInput())
     expect(created).toMatchObject({
       dateKey: '2026-12-23',
       startTime: '18:00',
@@ -26,7 +26,7 @@ describe('reservation use cases', () => {
       status: 'active',
     })
 
-    const agenda = container.getWeekAgenda.execute(admin, '2026-12-23')
+    const agenda = await container.getWeekAgenda.execute(admin, '2026-12-23')
     expect(agenda.weekStartKey).toBe('2026-12-21')
     expect(agenda.reservations).toHaveLength(1)
     expect(agenda.reservations[0].id).toBe(created.id)
@@ -36,22 +36,22 @@ describe('reservation use cases', () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
 
-    container.createReservation.execute(admin, bookingInput())
+    await container.createReservation.execute(admin, bookingInput())
 
-    expectAppError(
-      () =>
-        container.createReservation.execute(
+    await expectAppError(
+      async () =>
+        await container.createReservation.execute(
           admin,
           bookingInput({ client: 'Otro cliente' }),
         ),
       'CONFLICT',
     )
-    const next = container.createReservation.execute(
+    const next = await container.createReservation.execute(
       admin,
       bookingInput({ startTime: '19:00' }),
     )
     expect(next.startTime).toBe('19:00')
-    const otherCourt = container.createReservation.execute(
+    const otherCourt = await container.createReservation.execute(
       admin,
       bookingInput({ courtId: 1 }),
     )
@@ -62,7 +62,7 @@ describe('reservation use cases', () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
 
-    const special = container.createReservation.execute(
+    const special = await container.createReservation.execute(
       admin,
       bookingInput({
         dateKey: '2026-12-26',
@@ -75,9 +75,9 @@ describe('reservation use cases', () => {
     )
     expect(special.endTime).toBe('14:00')
 
-    expectAppError(
-      () =>
-        container.createReservation.execute(
+    await expectAppError(
+      async () =>
+        await container.createReservation.execute(
           admin,
           bookingInput({
             dateKey: '2026-12-26',
@@ -90,7 +90,7 @@ describe('reservation use cases', () => {
       'CONFLICT',
     )
 
-    const contiguous = container.createReservation.execute(
+    const contiguous = await container.createReservation.execute(
       admin,
       bookingInput({
         dateKey: '2026-12-26',
@@ -102,9 +102,9 @@ describe('reservation use cases', () => {
     )
     expect(contiguous.startTime).toBe('14:00')
 
-    expectAppError(
-      () =>
-        container.createReservation.execute(
+    await expectAppError(
+      async () =>
+        await container.createReservation.execute(
           admin,
           bookingInput({
             dateKey: '2026-12-26',
@@ -122,11 +122,11 @@ describe('reservation use cases', () => {
     const { container } = createTestEnvironment()
     const operator = await loginAs(container, 'operator')
 
-    const normal = container.createReservation.execute(
+    const normal = await container.createReservation.execute(
       operator,
       bookingInput({ client: 'Cliente operador' }),
     )
-    const special = container.createReservation.execute(
+    const special = await container.createReservation.execute(
       operator,
       bookingInput({
         dateKey: '2026-12-27',
@@ -145,12 +145,12 @@ describe('reservation use cases', () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
     const operator = await loginAs(container, 'operator')
-    const created = container.createReservation.execute(
+    const created = await container.createReservation.execute(
       admin,
       bookingInput(),
     )
 
-    const operatorUpdate = container.updateReservation.execute(operator, {
+    const operatorUpdate = await container.updateReservation.execute(operator, {
       id: created.id,
       note: 'nota del operador',
       paid: true,
@@ -158,24 +158,24 @@ describe('reservation use cases', () => {
     expect(operatorUpdate.note).toBe('nota del operador')
     expect(operatorUpdate.paid).toBe(true)
 
-    expectAppError(
-      () =>
-        container.updateReservation.execute(operator, {
+    await expectAppError(
+      async () =>
+        await container.updateReservation.execute(operator, {
           id: created.id,
           client: 'Cliente cambiado',
         }),
       'FORBIDDEN',
     )
-    expectAppError(
-      () =>
-        container.updateReservation.execute(operator, {
+    await expectAppError(
+      async () =>
+        await container.updateReservation.execute(operator, {
           id: created.id,
           deposit: '9999',
         }),
       'FORBIDDEN',
     )
 
-    const adminUpdate = container.updateReservation.execute(admin, {
+    const adminUpdate = await container.updateReservation.execute(admin, {
       id: created.id,
       client: 'Cliente admin',
       deposit: '2000,50',
@@ -194,27 +194,27 @@ describe('reservation use cases', () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
     const operator = await loginAs(container, 'operator')
-    const created = container.createReservation.execute(
+    const created = await container.createReservation.execute(
       admin,
       bookingInput(),
     )
 
-    expectAppError(
-      () => container.cancelReservation.execute(operator, created.id),
+    await expectAppError(
+      async () => await container.cancelReservation.execute(operator, created.id),
       'FORBIDDEN',
     )
 
-    container.cancelReservation.execute(admin, created.id)
-    const agenda = container.getWeekAgenda.execute(admin, '2026-12-23')
+    await container.cancelReservation.execute(admin, created.id)
+    const agenda = await container.getWeekAgenda.execute(admin, '2026-12-23')
     expect(agenda.reservations).toHaveLength(0)
 
-    const replacement = container.createReservation.execute(
+    const replacement = await container.createReservation.execute(
       admin,
       bookingInput({ client: 'Nuevo cliente' }),
     )
     expect(replacement.status).toBe('active')
-    expectAppError(
-      () => container.cancelReservation.execute(admin, created.id),
+    await expectAppError(
+      async () => await container.cancelReservation.execute(admin, created.id),
       'NOT_FOUND',
     )
   })
@@ -222,14 +222,14 @@ describe('reservation use cases', () => {
   it('does not allow moving a normal reservation to another slot', async () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
-    const created = container.createReservation.execute(
+    const created = await container.createReservation.execute(
       admin,
       bookingInput(),
     )
 
-    expectAppError(
-      () =>
-        container.updateReservation.execute(admin, {
+    await expectAppError(
+      async () =>
+        await container.updateReservation.execute(admin, {
           id: created.id,
           startTime: '19:00',
         }),
@@ -240,7 +240,7 @@ describe('reservation use cases', () => {
   it('allows admin to move an existing special reservation and detects conflicts', async () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
-    const special = container.createReservation.execute(
+    const special = await container.createReservation.execute(
       admin,
       bookingInput({
         dateKey: '2026-12-26',
@@ -250,7 +250,7 @@ describe('reservation use cases', () => {
         special: true,
       }),
     )
-    container.createReservation.execute(
+    await container.createReservation.execute(
       admin,
       bookingInput({
         dateKey: '2026-12-26',
@@ -262,9 +262,9 @@ describe('reservation use cases', () => {
       }),
     )
 
-    expectAppError(
-      () =>
-        container.updateReservation.execute(admin, {
+    await expectAppError(
+      async () =>
+        await container.updateReservation.execute(admin, {
           id: special.id,
           startTime: '15:30',
           endTime: '16:30',
@@ -272,7 +272,7 @@ describe('reservation use cases', () => {
       'CONFLICT',
     )
 
-    const moved = container.updateReservation.execute(admin, {
+    const moved = await container.updateReservation.execute(admin, {
       id: special.id,
       startTime: '16:00',
       endTime: '17:00',

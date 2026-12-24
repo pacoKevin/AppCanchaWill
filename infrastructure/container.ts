@@ -1,5 +1,6 @@
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import type { Repositories } from '@/application/ports/repositories'
 import {
   NodeTokenService,
   ScryptPasswordHasher,
@@ -39,15 +40,30 @@ import {
 } from '@/application/use-cases/courts'
 import { ExportReservationsCsvUseCase } from '@/application/use-cases/export'
 
-export function createContainer(db: DatabaseSync) {
-  const users = new SqliteUserRepository(db)
-  const sessions = new SqliteSessionRepository(db)
-  const accessCodes = new SqliteAccessCodeRepository(db)
-  const passwordResets = new SqlitePasswordResetRepository(db)
-  const courts = new SqliteCourtRepository(db)
-  const maintenance = new SqliteMaintenanceRepository(db)
-  const reservations = new SqliteReservationRepository(db)
-  const series = new SqliteSeriesRepository(db)
+export function createSqliteRepositories(db: DatabaseSync): Repositories {
+  return {
+    users: new SqliteUserRepository(db),
+    sessions: new SqliteSessionRepository(db),
+    accessCodes: new SqliteAccessCodeRepository(db),
+    passwordResets: new SqlitePasswordResetRepository(db),
+    courts: new SqliteCourtRepository(db),
+    maintenance: new SqliteMaintenanceRepository(db),
+    reservations: new SqliteReservationRepository(db),
+    series: new SqliteSeriesRepository(db),
+  }
+}
+
+export function createContainer(repositories: Repositories) {
+  const {
+    users,
+    sessions,
+    accessCodes,
+    passwordResets,
+    courts,
+    maintenance,
+    reservations,
+    series,
+  } = repositories
 
   const passwordHasher = new ScryptPasswordHasher()
   const tokenService = new NodeTokenService()
@@ -100,30 +116,27 @@ export function createContainer(db: DatabaseSync) {
       courts,
       reservations,
     }),
-    repositories: {
-      users,
-      sessions,
-      accessCodes,
-      passwordResets,
-      courts,
-      maintenance,
-      reservations,
-      series,
-    },
+    repositories,
   }
 }
 
 export type Container = ReturnType<typeof createContainer>
 
-export function getContainer(): Container {
+export function createSqliteContainer(db: DatabaseSync): Container {
+  return createContainer(createSqliteRepositories(db))
+}
+
+export async function getContainer(): Promise<Container> {
   const holder = globalThis as unknown as {
-    __canchaContainer?: Container
+    __canchaContainer?: Promise<Container>
   }
   if (!holder.__canchaContainer) {
-    const databasePath =
-      process.env.DATABASE_PATH ||
-      path.join(process.cwd(), '.data', 'cancha-clara.db')
-    holder.__canchaContainer = createContainer(openDatabase(databasePath))
+    holder.__canchaContainer = (async () => {
+      const databasePath =
+        process.env.DATABASE_PATH ||
+        path.join(process.cwd(), '.data', 'cancha-clara.db')
+      return createSqliteContainer(openDatabase(databasePath))
+    })()
   }
   return holder.__canchaContainer
 }

@@ -8,9 +8,9 @@ import type {
 } from '@/domain/types'
 
 export interface UserRepository {
-  findByRole(role: Role): StoredUser | null
-  findById(id: number): StoredUser | null
-  updatePasswordHash(id: number, passwordHash: string): void
+  findByRole(role: Role): Promise<StoredUser | null>
+  findById(id: number): Promise<StoredUser | null>
+  updatePasswordHash(id: number, passwordHash: string): Promise<void>
 }
 
 export interface SessionRepository {
@@ -19,15 +19,15 @@ export interface SessionRepository {
     userId: number
     expiresAt: string
     createdAt: string
-  }): void
-  findValidUserId(tokenHash: string, nowIso: string): number | null
-  deleteByTokenHash(tokenHash: string): void
-  deleteByUserId(userId: number): void
-  deleteExpired(nowIso: string): void
+  }): Promise<void>
+  findValidUserId(tokenHash: string, nowIso: string): Promise<number | null>
+  deleteByTokenHash(tokenHash: string): Promise<void>
+  deleteByUserId(userId: number): Promise<void>
+  deleteExpired(nowIso: string): Promise<void>
 }
 
 export interface AccessCodeRepository {
-  consume(userId: number, code: string, usedAt: string): boolean
+  consume(userId: number, code: string, usedAt: string): Promise<boolean>
 }
 
 export interface PasswordResetRepository {
@@ -36,23 +36,23 @@ export interface PasswordResetRepository {
     userId: number
     expiresAt: string
     createdAt: string
-  }): void
-  findValidUserId(tokenHash: string, nowIso: string): number | null
-  deleteByTokenHash(tokenHash: string): void
-  deleteByUserId(userId: number): void
-  deleteExpired(nowIso: string): void
+  }): Promise<void>
+  findValidUserId(tokenHash: string, nowIso: string): Promise<number | null>
+  deleteByTokenHash(tokenHash: string): Promise<void>
+  deleteByUserId(userId: number): Promise<void>
+  deleteExpired(nowIso: string): Promise<void>
 }
 
 export interface CourtRepository {
-  list(): Court[]
-  rename(id: number, name: string): void
+  list(): Promise<Court[]>
+  rename(id: number, name: string): Promise<void>
 }
 
 export interface MaintenanceRepository {
-  list(): Maintenance[]
-  findByCourtId(courtId: number): Maintenance | null
-  activate(courtId: number, startedOn: string): Maintenance
-  deactivate(courtId: number): void
+  list(): Promise<Maintenance[]>
+  findByCourtId(courtId: number): Promise<Maintenance | null>
+  activate(courtId: number, startedOn: string): Promise<Maintenance>
+  deactivate(courtId: number): Promise<void>
 }
 
 export interface NewReservation {
@@ -83,19 +83,19 @@ export interface ReservationUpdate {
 }
 
 export interface ReservationRepository {
-  findById(id: number): Reservation | null
-  create(input: NewReservation): Reservation
-  update(id: number, input: ReservationUpdate): Reservation
-  cancel(id: number, actorId: number, at: string): void
+  findById(id: number): Promise<Reservation | null>
+  create(input: NewReservation): Promise<Reservation>
+  update(id: number, input: ReservationUpdate): Promise<Reservation>
+  cancel(id: number, actorId: number, at: string): Promise<void>
   listActiveByCourtAndDate(
     dateKey: string,
     courtId: number,
-  ): Reservation[]
+  ): Promise<Reservation[]>
   listActiveBetween(
     startDateKey: string,
     endDateKey: string,
-  ): Reservation[]
-  listAllActive(): Reservation[]
+  ): Promise<Reservation[]>
+  listAllActive(): Promise<Reservation[]>
 }
 
 export interface NewSeries {
@@ -118,14 +118,25 @@ export interface SeriesRepository {
   createWithOccurrences(input: {
     series: NewSeries
     occurrences: Omit<NewReservation, 'seriesId'>[]
-  }): CreateSeriesResult
-  findById(id: number): Series | null
+  }): Promise<CreateSeriesResult>
+  findById(id: number): Promise<Series | null>
   truncate(
     id: number,
     fromDateKey: string,
     actorId: number,
     at: string,
-  ): void
-  cancel(id: number, actorId: number, at: string): void
-  count(): number
+  ): Promise<void>
+  cancel(id: number, actorId: number, at: string): Promise<void>
+  count(): Promise<number>
+}
+
+export interface Repositories {
+  users: UserRepository
+  sessions: SessionRepository
+  accessCodes: AccessCodeRepository
+  passwordResets: PasswordResetRepository
+  courts: CourtRepository
+  maintenance: MaintenanceRepository
+  reservations: ReservationRepository
+  series: SeriesRepository
 }

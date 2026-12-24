@@ -24,13 +24,17 @@ export class ExportReservationsCsvUseCase {
     },
   ) {}
 
-  execute(actor: User): CsvExportResult {
+  async execute(actor: User): Promise<CsvExportResult> {
     assertCan(actor.role, 'export:csv')
 
+    const [courts, activeReservations] = await Promise.all([
+      this.deps.courts.list(),
+      this.deps.reservations.listAllActive(),
+    ])
     const courtNames = new Map(
-      this.deps.courts.list().map((court) => [court.id, court.name]),
+      courts.map((court) => [court.id, court.name]),
     )
-    const reservations = [...this.deps.reservations.listAllActive()].sort(
+    const reservations = [...activeReservations].sort(
       (a, b) =>
         a.dateKey.localeCompare(b.dateKey) ||
         a.startTime.localeCompare(b.startTime) ||

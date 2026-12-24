@@ -9,6 +9,7 @@ export default async function AgendaPage({
 }) {
   const user = await requireUser()
   const { week } = await searchParams
-  const agenda = getContainer().getWeekAgenda.execute(user, week)
+  const container = await getContainer()
+  const agenda = await container.getWeekAgenda.execute(user, week)
   return <AgendaWorkspace user={user} agenda={agenda} />
 }

@@ -34,7 +34,7 @@ export class GetWeekAgendaUseCase {
     },
   ) {}
 
-  execute(actor: User, rawWeek?: string | null): AgendaView {
+  async execute(actor: User, rawWeek?: string | null): Promise<AgendaView> {
     assertCan(actor.role, 'agenda:view')
 
     const todayKey = getTodayDateKey()
@@ -43,6 +43,14 @@ export class GetWeekAgendaUseCase {
         ? getWeekStartKey(rawWeek)
         : getWeekStartKey(todayKey)
     const weekDays = getWeekDays(weekStartKey, todayKey)
+    const [courts, maintenance, reservations] = await Promise.all([
+      this.deps.courts.list(),
+      this.deps.maintenance.list(),
+      this.deps.reservations.listActiveBetween(
+        weekStartKey,
+        weekDays[6].dateKey,
+      ),
+    ])
 
     return {
       weekStartKey,
@@ -50,12 +58,9 @@ export class GetWeekAgendaUseCase {
       rangeLabel: getWeekRangeLabel(weekDays),
       isCurrentWeek: weekStartKey === getWeekStartKey(todayKey),
       todayKey,
-      courts: this.deps.courts.list(),
-      maintenance: this.deps.maintenance.list(),
-      reservations: this.deps.reservations.listActiveBetween(
-        weekStartKey,
-        weekDays[6].dateKey,
-      ),
+      courts,
+      maintenance,
+      reservations,
     }
   }
 }

@@ -54,7 +54,8 @@ export async function clearRecoveryCookie(): Promise<void> {
 export async function getCurrentUser(): Promise<User | null> {
   const token = await getSessionToken()
   if (!token) return null
-  return getContainer().authenticate.execute(token)
+  const container = await getContainer()
+  return container.authenticate.execute(token)
 }
 
 export async function requireUser(): Promise<User> {

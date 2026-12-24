@@ -12,9 +12,9 @@ const MAX_COURT_NAME_LENGTH = 60
 export class RenameCourtsUseCase {
   constructor(private readonly deps: { courts: CourtRepository }) {}
 
-  execute(actor: User, rawNames: unknown): Court[] {
+  async execute(actor: User, rawNames: unknown): Promise<Court[]> {
     assertCan(actor.role, 'courts:rename')
-    const courts = this.deps.courts.list()
+    const courts = await this.deps.courts.list()
     if (!Array.isArray(rawNames) || rawNames.length !== courts.length) {
       throw validationError(
         `Se deben configurar exactamente ${courts.length} canchas`,
@@ -37,9 +37,9 @@ export class RenameCourtsUseCase {
       }
       return name
     })
-    names.forEach((name, index) => {
-      this.deps.courts.rename(courts[index].id, name)
-    })
+    for (const [index, name] of names.entries()) {
+      await this.deps.courts.rename(courts[index].id, name)
+    }
     return this.deps.courts.list()
   }
 }
@@ -58,22 +58,25 @@ export class ToggleMaintenanceUseCase {
     },
   ) {}
 
-  execute(actor: User, rawCourtId: number): MaintenanceToggleResult {
+  async execute(
+    actor: User,
+    rawCourtId: number,
+  ): Promise<MaintenanceToggleResult> {
     assertCan(actor.role, 'maintenance:manage')
-    const court = this.deps.courts
-      .list()
-      .find((item) => item.id === Number(rawCourtId))
+    const court = (await this.deps.courts.list()).find(
+      (item) => item.id === Number(rawCourtId),
+    )
     if (!court) {
       throw notFoundError('La cancha seleccionada no existe')
     }
 
-    const current = this.deps.maintenance.findByCourtId(court.id)
+    const current = await this.deps.maintenance.findByCourtId(court.id)
     if (current) {
-      this.deps.maintenance.deactivate(court.id)
+      await this.deps.maintenance.deactivate(court.id)
       return { active: false, court, startedOn: null }
     }
     const startedOn = getTodayDateKey()
-    this.deps.maintenance.activate(court.id, startedOn)
+    await this.deps.maintenance.activate(court.id, startedOn)
     return { active: true, court, startedOn }
   }
 }

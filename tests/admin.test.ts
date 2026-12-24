@@ -6,25 +6,25 @@ import {
 } from './helpers/test-env'
 import { expectAppError } from './helpers/assertions'
 
-describe('courts, maintenance and CSV export', () => {
+describe('courts, maintenance and CSV export', async () => {
   it('lets admin rename the three persisted courts and forbids operator', async () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
     const operator = await loginAs(container, 'operator')
 
     const names = ['Fútbol 5 A', 'Fútbol 5 B', 'Fútbol 7']
-    const updated = container.renameCourts.execute(admin, names)
+    const updated = await container.renameCourts.execute(admin, names)
     expect(updated.map((court) => court.name)).toEqual(names)
 
-    const agenda = container.getWeekAgenda.execute(admin, '2026-12-23')
+    const agenda = await container.getWeekAgenda.execute(admin, '2026-12-23')
     expect(agenda.courts.map((court) => court.name)).toEqual(names)
 
-    expectAppError(
-      () => container.renameCourts.execute(operator, names),
+    await expectAppError(
+      async () => await container.renameCourts.execute(operator, names),
       'FORBIDDEN',
     )
-    expectAppError(
-      () => container.renameCourts.execute(admin, ['Solo una', 'y otra']),
+    await expectAppError(
+      async () => await container.renameCourts.execute(admin, ['Solo una', 'y otra']),
       'VALIDATION',
     )
   })
@@ -33,49 +33,49 @@ describe('courts, maintenance and CSV export', () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
     const operator = await loginAs(container, 'operator')
-    const existing = container.createReservation.execute(admin, bookingInput())
+    const existing = await container.createReservation.execute(admin, bookingInput())
 
-    const toggled = container.toggleMaintenance.execute(admin, 0)
+    const toggled = await container.toggleMaintenance.execute(admin, 0)
     expect(toggled.active).toBe(true)
 
-    expect(container.getWeekAgenda.execute(admin).maintenance).toEqual([
+    expect((await container.getWeekAgenda.execute(admin)).maintenance).toEqual([
       expect.objectContaining({ courtId: 0 }),
     ])
 
-    expectAppError(
-      () =>
-        container.createReservation.execute(
+    await expectAppError(
+      async () =>
+        await container.createReservation.execute(
           admin,
           bookingInput({ startTime: '19:00', client: 'Bloqueado' }),
         ),
       'CONFLICT',
     )
-    expectAppError(
-      () =>
-        container.createReservation.execute(
+    await expectAppError(
+      async () =>
+        await container.createReservation.execute(
           admin,
           bookingInput({ startTime: '19:00', courtId: 0, client: 'Otra cancha no' }),
         ),
       'CONFLICT',
     )
 
-    const edited = container.updateReservation.execute(operator, {
+    const edited = await container.updateReservation.execute(operator, {
       id: existing.id,
       note: 'puede editarse en mantenimiento',
       paid: true,
     })
     expect(edited.note).toBe('puede editarse en mantenimiento')
 
-    expectAppError(
-      () => container.toggleMaintenance.execute(operator, 0),
+    await expectAppError(
+      async () => await container.toggleMaintenance.execute(operator, 0),
       'FORBIDDEN',
     )
 
-    const off = container.toggleMaintenance.execute(admin, 0)
+    const off = await container.toggleMaintenance.execute(admin, 0)
     expect(off.active).toBe(false)
-    expect(container.getWeekAgenda.execute(admin).maintenance).toEqual([])
+    expect((await container.getWeekAgenda.execute(admin)).maintenance).toEqual([])
 
-    const allowed = container.createReservation.execute(
+    const allowed = await container.createReservation.execute(
       admin,
       bookingInput({ startTime: '19:00', client: 'Ya se puede' }),
     )
@@ -87,16 +87,16 @@ describe('courts, maintenance and CSV export', () => {
     const admin = await loginAs(container, 'admin')
     const operator = await loginAs(container, 'operator')
 
-    const active = container.createReservation.execute(
+    const active = await container.createReservation.execute(
       admin,
       bookingInput({ client: 'Juan "El Diez" Pérez' }),
     )
-    const cancelled = container.createReservation.execute(
+    const cancelled = await container.createReservation.execute(
       admin,
       bookingInput({ startTime: '19:00', client: 'Cancelado' }),
     )
-    container.cancelReservation.execute(admin, cancelled.id)
-    container.createReservation.execute(
+    await container.cancelReservation.execute(admin, cancelled.id)
+    await container.createReservation.execute(
       admin,
       bookingInput({
         dateKey: '2026-12-26',
@@ -110,7 +110,7 @@ describe('courts, maintenance and CSV export', () => {
       }),
     )
 
-    const result = container.exportCsv.execute(admin)
+    const result = await container.exportCsv.execute(admin)
     expect(result.filename).toMatch(/^reservas-\d{4}-\d{2}-\d{2}\.csv$/)
     expect(result.content.startsWith('\uFEFF')).toBe(true)
 
@@ -127,7 +127,7 @@ describe('courts, maintenance and CSV export', () => {
     )
     expect(result.content).not.toContain('Cancelado')
 
-    expectAppError(() => container.exportCsv.execute(operator), 'FORBIDDEN')
+    await expectAppError(async () => await container.exportCsv.execute(operator), 'FORBIDDEN')
     expect(active.status).toBe('active')
   })
 })

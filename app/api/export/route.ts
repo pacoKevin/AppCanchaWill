@@ -8,7 +8,8 @@ export async function GET() {
     return new Response('No autenticado', { status: 401 })
   }
   try {
-    const { filename, content } = getContainer().exportCsv.execute(user)
+    const container = await getContainer()
+    const { filename, content } = await container.exportCsv.execute(user)
     return new Response(content, {
       status: 200,
       headers: {

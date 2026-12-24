@@ -1,5 +1,5 @@
 import { openDatabase } from '@/infrastructure/persistence/sqlite/database'
-import { createContainer } from '@/infrastructure/container'
+import { createSqliteContainer } from '@/infrastructure/container'
 import type { Role } from '@/domain/types'
 
 export const TEST_PASSWORDS = {
@@ -11,15 +11,15 @@ export function createTestEnvironment() {
   const db = openDatabase(':memory:', {
     seedPasswords: TEST_PASSWORDS,
   })
-  const container = createContainer(db)
+  const container = createSqliteContainer(db)
   return { db, container }
 }
 
 export async function loginAs(
-  container: ReturnType<typeof createContainer>,
+  container: ReturnType<typeof createSqliteContainer>,
   role: Role,
 ) {
-  const result = container.login.execute({
+  const result = await container.login.execute({
     role,
     password: TEST_PASSWORDS[role],
   })

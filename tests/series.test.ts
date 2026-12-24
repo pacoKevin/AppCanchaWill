@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
-import { createContainer } from '@/infrastructure/container'
+import { createSqliteContainer } from '@/infrastructure/container'
 import { openDatabase } from '@/infrastructure/persistence/sqlite/database'
 import {
   TEST_PASSWORDS,
@@ -15,12 +15,12 @@ import { expectAppError } from './helpers/assertions'
 
 const SERIES_START = '2026-12-23'
 
-describe('recurring series use cases', () => {
+describe('recurring series use cases', async () => {
   it('creates a series with six inclusive weekly occurrences owned by one series id', async () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
 
-    const result = container.createSeries.execute(admin, bookingInput())
+    const result = await container.createSeries.execute(admin, bookingInput())
     expect(result.series.state).toBe('active')
     expect(result.series.weeks).toBe(6)
     expect(result.reservations).toHaveLength(6)
@@ -61,7 +61,7 @@ describe('recurring series use cases', () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
 
-    const result = container.createSeries.execute(
+    const result = await container.createSeries.execute(
       admin,
       bookingInput({ seriesColor: 4 }),
     )
@@ -73,9 +73,9 @@ describe('recurring series use cases', () => {
       ),
     ).toBe(true)
     expect(
-      container.repositories.series.findById(result.series.id)?.colorIndex,
+      (await container.repositories.series.findById(result.series.id))?.colorIndex,
     ).toBe(4)
-    const laterWeek = container.getWeekAgenda.execute(admin, '2027-01-06')
+    const laterWeek = await container.getWeekAgenda.execute(admin, '2027-01-06')
     expect(laterWeek.reservations[0]?.seriesColorIndex).toBe(4)
   })
 
@@ -83,7 +83,7 @@ describe('recurring series use cases', () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
 
-    const result = container.createSeries.execute(admin, bookingInput())
+    const result = await container.createSeries.execute(admin, bookingInput())
 
     expect(result.series.colorIndex).toBe(0)
     expect(
@@ -98,15 +98,15 @@ describe('recurring series use cases', () => {
     const admin = await loginAs(container, 'admin')
 
     for (const seriesColor of [10, -1, 'blue']) {
-      expectAppError(
-        () =>
-          container.createSeries.execute(admin, bookingInput({ seriesColor })),
+      await expectAppError(
+        async () =>
+          await container.createSeries.execute(admin, bookingInput({ seriesColor })),
         'VALIDATION',
       )
     }
-    expect(container.repositories.series.count()).toBe(0)
+    expect(await container.repositories.series.count()).toBe(0)
     expect(
-      container.getWeekAgenda.execute(admin, SERIES_START).reservations,
+      (await container.getWeekAgenda.execute(admin, SERIES_START)).reservations,
     ).toHaveLength(0)
   })
 
@@ -114,16 +114,16 @@ describe('recurring series use cases', () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
 
-    const created = container.createReservation.execute(admin, bookingInput())
+    const created = await container.createReservation.execute(admin, bookingInput())
 
     expect(created.seriesColorIndex).toBeNull()
     expect(
-      container.getWeekAgenda.execute(admin, SERIES_START).reservations[0]
+      (await container.getWeekAgenda.execute(admin, SERIES_START)).reservations[0]
         ?.seriesColorIndex,
     ).toBeNull()
   })
 
-  it('migrates an existing database by adding the nullable series color column', () => {
+  it('migrates an existing database by adding the nullable series color column', async () => {
     const tempDir = mkdtempSync(
       path.join(tmpdir(), 'cancha-clara-series-color-'),
     )
@@ -158,8 +158,8 @@ describe('recurring series use cases', () => {
         expect(columns.some((column) => column.name === 'color_index')).toBe(
           true,
         )
-        const container = createContainer(db)
-        expect(container.repositories.series.findById(1)).toMatchObject({
+        const container = createSqliteContainer(db)
+        expect(await container.repositories.series.findById(1)).toMatchObject({
           client: 'Serie vieja',
           colorIndex: null,
         })
@@ -175,34 +175,34 @@ describe('recurring series use cases', () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
 
-    container.createReservation.execute(
+    await container.createReservation.execute(
       admin,
       bookingInput({ dateKey: '2027-01-06', client: 'Ocupa la tercera' }),
     )
 
-    expectAppError(
-      () => container.createSeries.execute(admin, bookingInput()),
+    await expectAppError(
+      async () => await container.createSeries.execute(admin, bookingInput()),
       'CONFLICT',
     )
 
-    const seriesCount = container.repositories.series.count()
+    const seriesCount = await container.repositories.series.count()
     expect(seriesCount).toBe(0)
-    const firstWeek = container.getWeekAgenda.execute(admin, SERIES_START)
+    const firstWeek = await container.getWeekAgenda.execute(admin, SERIES_START)
     expect(firstWeek.reservations).toHaveLength(0)
-    const thirdWeek = container.getWeekAgenda.execute(admin, '2027-01-06')
+    const thirdWeek = await container.getWeekAgenda.execute(admin, '2027-01-06')
     expect(thirdWeek.reservations).toHaveLength(1)
   })
 
   it('blocks series creation when the court is under maintenance', async () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
-    container.toggleMaintenance.execute(admin, 0)
+    await container.toggleMaintenance.execute(admin, 0)
 
-    expectAppError(
-      () => container.createSeries.execute(admin, bookingInput()),
+    await expectAppError(
+      async () => await container.createSeries.execute(admin, bookingInput()),
       'CONFLICT',
     )
-    expect(container.repositories.series.count()).toBe(0)
+    expect(await container.repositories.series.count()).toBe(0)
   })
 
   it('forbids operators from managing series and forbids repeating special turns', async () => {
@@ -210,13 +210,13 @@ describe('recurring series use cases', () => {
     const admin = await loginAs(container, 'admin')
     const operator = await loginAs(container, 'operator')
 
-    expectAppError(
-      () => container.createSeries.execute(operator, bookingInput()),
+    await expectAppError(
+      async () => await container.createSeries.execute(operator, bookingInput()),
       'FORBIDDEN',
     )
-    expectAppError(
-      () =>
-        container.createSeries.execute(
+    await expectAppError(
+      async () =>
+        await container.createSeries.execute(
           admin,
           bookingInput({
             dateKey: '2026-12-26',
@@ -233,52 +233,52 @@ describe('recurring series use cases', () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
     const operator = await loginAs(container, 'operator')
-    const result = container.createSeries.execute(admin, bookingInput())
+    const result = await container.createSeries.execute(admin, bookingInput())
 
-    expectAppError(
-      () =>
-        container.truncateSeries.execute(operator, {
+    await expectAppError(
+      async () =>
+        await container.truncateSeries.execute(operator, {
           seriesId: result.series.id,
           fromDateKey: '2027-01-06',
         }),
       'FORBIDDEN',
     )
 
-    container.truncateSeries.execute(admin, {
+    await container.truncateSeries.execute(admin, {
       seriesId: result.series.id,
       fromDateKey: '2027-01-06',
     })
 
-    const series = container.repositories.series.findById(result.series.id)
+    const series = await container.repositories.series.findById(result.series.id)
     expect(series).toMatchObject({
       state: 'truncated',
       truncatedFrom: '2027-01-06',
     })
 
-    const secondWeek = container.getWeekAgenda.execute(admin, '2026-12-30')
+    const secondWeek = await container.getWeekAgenda.execute(admin, '2026-12-30')
     expect(secondWeek.reservations).toHaveLength(1)
-    const cutoffWeek = container.getWeekAgenda.execute(admin, '2027-01-06')
+    const cutoffWeek = await container.getWeekAgenda.execute(admin, '2027-01-06')
     expect(cutoffWeek.reservations).toHaveLength(0)
-    const lastWeek = container.getWeekAgenda.execute(admin, '2027-01-27')
+    const lastWeek = await container.getWeekAgenda.execute(admin, '2027-01-27')
     expect(lastWeek.reservations).toHaveLength(0)
   })
 
   it('cancels a whole series and rejects cancelling an already cancelled one', async () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
-    const result = container.createSeries.execute(admin, bookingInput())
+    const result = await container.createSeries.execute(admin, bookingInput())
 
-    container.cancelSeries.execute(admin, result.series.id)
-    expect(container.repositories.series.findById(result.series.id)?.state).toBe(
+    await container.cancelSeries.execute(admin, result.series.id)
+    expect((await container.repositories.series.findById(result.series.id))?.state).toBe(
       'cancelled',
     )
     for (const reservation of result.reservations) {
       expect(
-        container.repositories.reservations.findById(reservation.id)?.status,
+        (await container.repositories.reservations.findById(reservation.id))?.status,
       ).toBe('cancelled')
     }
-    expectAppError(
-      () => container.cancelSeries.execute(admin, result.series.id),
+    await expectAppError(
+      async () => await container.cancelSeries.execute(admin, result.series.id),
       'CONFLICT',
     )
   })
@@ -287,29 +287,29 @@ describe('recurring series use cases', () => {
     const { container } = createTestEnvironment()
     const admin = await loginAs(container, 'admin')
     const operator = await loginAs(container, 'operator')
-    const result = container.createSeries.execute(admin, bookingInput())
+    const result = await container.createSeries.execute(admin, bookingInput())
 
     const [first, second] = result.reservations
-    container.cancelReservation.execute(admin, first.id)
+    await container.cancelReservation.execute(admin, first.id)
     expect(
-      container.repositories.reservations.findById(first.id)?.status,
+      (await container.repositories.reservations.findById(first.id))?.status,
     ).toBe('cancelled')
     expect(
-      container.repositories.reservations.findById(second.id)?.status,
+      (await container.repositories.reservations.findById(second.id))?.status,
     ).toBe('active')
-    expect(container.repositories.series.findById(result.series.id)?.state).toBe(
+    expect((await container.repositories.series.findById(result.series.id))?.state).toBe(
       'active',
     )
 
-    container.updateReservation.execute(operator, {
+    await container.updateReservation.execute(operator, {
       id: second.id,
       note: 'solo esta semana',
       paid: true,
     })
-    expect(container.repositories.reservations.findById(second.id)).toMatchObject(
+    expect(await container.repositories.reservations.findById(second.id)).toMatchObject(
       { note: 'solo esta semana', paid: true },
     )
-    expect(container.repositories.reservations.findById(result.reservations[2].id)).toMatchObject(
+    expect(await container.repositories.reservations.findById(result.reservations[2].id)).toMatchObject(
       { note: '', paid: false },
     )
   })

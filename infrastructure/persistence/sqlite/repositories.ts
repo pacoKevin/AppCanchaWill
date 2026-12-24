@@ -52,21 +52,21 @@ function asNumber(value: number | bigint): number {
 export class SqliteUserRepository implements UserRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  findByRole(role: Role): StoredUser | null {
+  async findByRole(role: Role): Promise<StoredUser | null> {
     const row = this.db
       .prepare('SELECT id, role, password_hash FROM users WHERE role = ?')
       .get(role) as unknown as UserRow | undefined
     return row ? mapUser(row) : null
   }
 
-  findById(id: number): StoredUser | null {
+  async findById(id: number): Promise<StoredUser | null> {
     const row = this.db
       .prepare('SELECT id, role, password_hash FROM users WHERE id = ?')
       .get(id) as unknown as UserRow | undefined
     return row ? mapUser(row) : null
   }
 
-  updatePasswordHash(id: number, passwordHash: string): void {
+  async updatePasswordHash(id: number, passwordHash: string): Promise<void> {
     this.db
       .prepare('UPDATE users SET password_hash = ? WHERE id = ?')
       .run(passwordHash, id)
@@ -76,7 +76,7 @@ export class SqliteUserRepository implements UserRepository {
 export class SqliteAccessCodeRepository implements AccessCodeRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  consume(userId: number, code: string, usedAt: string): boolean {
+  async consume(userId: number, code: string, usedAt: string): Promise<boolean> {
     const result = this.db
       .prepare(
         `UPDATE access_codes
@@ -91,12 +91,12 @@ export class SqliteAccessCodeRepository implements AccessCodeRepository {
 export class SqlitePasswordResetRepository implements PasswordResetRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  create(input: {
+  async create(input: {
     tokenHash: string
     userId: number
     expiresAt: string
     createdAt: string
-  }): void {
+  }): Promise<void> {
     this.db
       .prepare(
         `INSERT INTO password_resets (token_hash, user_id, expires_at, created_at)
@@ -105,7 +105,10 @@ export class SqlitePasswordResetRepository implements PasswordResetRepository {
       .run(input.tokenHash, input.userId, input.expiresAt, input.createdAt)
   }
 
-  findValidUserId(tokenHash: string, nowIso: string): number | null {
+  async findValidUserId(
+    tokenHash: string,
+    nowIso: string,
+  ): Promise<number | null> {
     const row = this.db
       .prepare(
         `SELECT user_id FROM password_resets
@@ -115,19 +118,19 @@ export class SqlitePasswordResetRepository implements PasswordResetRepository {
     return row ? Number(row.user_id) : null
   }
 
-  deleteByTokenHash(tokenHash: string): void {
+  async deleteByTokenHash(tokenHash: string): Promise<void> {
     this.db
       .prepare('DELETE FROM password_resets WHERE token_hash = ?')
       .run(tokenHash)
   }
 
-  deleteByUserId(userId: number): void {
+  async deleteByUserId(userId: number): Promise<void> {
     this.db
       .prepare('DELETE FROM password_resets WHERE user_id = ?')
       .run(userId)
   }
 
-  deleteExpired(nowIso: string): void {
+  async deleteExpired(nowIso: string): Promise<void> {
     this.db
       .prepare('DELETE FROM password_resets WHERE expires_at <= ?')
       .run(nowIso)
@@ -137,12 +140,12 @@ export class SqlitePasswordResetRepository implements PasswordResetRepository {
 export class SqliteSessionRepository implements SessionRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  create(input: {
+  async create(input: {
     tokenHash: string
     userId: number
     expiresAt: string
     createdAt: string
-  }): void {
+  }): Promise<void> {
     this.db
       .prepare(
         'INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
@@ -150,7 +153,10 @@ export class SqliteSessionRepository implements SessionRepository {
       .run(input.tokenHash, input.userId, input.expiresAt, input.createdAt)
   }
 
-  findValidUserId(tokenHash: string, nowIso: string): number | null {
+  async findValidUserId(
+    tokenHash: string,
+    nowIso: string,
+  ): Promise<number | null> {
     const row = this.db
       .prepare(
         'SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?',
@@ -159,19 +165,19 @@ export class SqliteSessionRepository implements SessionRepository {
     return row ? Number(row.user_id) : null
   }
 
-  deleteByTokenHash(tokenHash: string): void {
+  async deleteByTokenHash(tokenHash: string): Promise<void> {
     this.db
       .prepare('DELETE FROM sessions WHERE token_hash = ?')
       .run(tokenHash)
   }
 
-  deleteByUserId(userId: number): void {
+  async deleteByUserId(userId: number): Promise<void> {
     this.db
       .prepare('DELETE FROM sessions WHERE user_id = ?')
       .run(userId)
   }
 
-  deleteExpired(nowIso: string): void {
+  async deleteExpired(nowIso: string): Promise<void> {
     this.db
       .prepare('DELETE FROM sessions WHERE expires_at <= ?')
       .run(nowIso)
@@ -181,14 +187,14 @@ export class SqliteSessionRepository implements SessionRepository {
 export class SqliteCourtRepository implements CourtRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  list(): Court[] {
+  async list(): Promise<Court[]> {
     const rows = this.db
       .prepare('SELECT id, name FROM courts ORDER BY id ASC')
       .all() as unknown as CourtRow[]
     return rows.map(mapCourt)
   }
 
-  rename(id: number, name: string): void {
+  async rename(id: number, name: string): Promise<void> {
     this.db.prepare('UPDATE courts SET name = ? WHERE id = ?').run(name, id)
   }
 }
@@ -196,21 +202,21 @@ export class SqliteCourtRepository implements CourtRepository {
 export class SqliteMaintenanceRepository implements MaintenanceRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  list(): Maintenance[] {
+  async list(): Promise<Maintenance[]> {
     const rows = this.db
       .prepare('SELECT court_id, started_on FROM maintenance ORDER BY court_id ASC')
       .all() as unknown as MaintenanceRow[]
     return rows.map(mapMaintenance)
   }
 
-  findByCourtId(courtId: number): Maintenance | null {
+  async findByCourtId(courtId: number): Promise<Maintenance | null> {
     const row = this.db
       .prepare('SELECT court_id, started_on FROM maintenance WHERE court_id = ?')
       .get(courtId) as unknown as MaintenanceRow | undefined
     return row ? mapMaintenance(row) : null
   }
 
-  activate(courtId: number, startedOn: string): Maintenance {
+  async activate(courtId: number, startedOn: string): Promise<Maintenance> {
     this.db
       .prepare(
         `INSERT INTO maintenance (court_id, started_on) VALUES (?, ?)
@@ -220,7 +226,7 @@ export class SqliteMaintenanceRepository implements MaintenanceRepository {
     return { courtId, startedOn }
   }
 
-  deactivate(courtId: number): void {
+  async deactivate(courtId: number): Promise<void> {
     this.db.prepare('DELETE FROM maintenance WHERE court_id = ?').run(courtId)
   }
 }
@@ -228,7 +234,7 @@ export class SqliteMaintenanceRepository implements MaintenanceRepository {
 export class SqliteReservationRepository implements ReservationRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  findById(id: number): Reservation | null {
+  async findById(id: number): Promise<Reservation | null> {
     const row = this.db
       .prepare(
         `SELECT r.*, s.color_index AS series_color_index
@@ -240,7 +246,7 @@ export class SqliteReservationRepository implements ReservationRepository {
     return row ? mapReservation(row) : null
   }
 
-  create(input: NewReservation): Reservation {
+  async create(input: NewReservation): Promise<Reservation> {
     const now = new Date().toISOString()
     let id: number
     try {
@@ -274,7 +280,7 @@ export class SqliteReservationRepository implements ReservationRepository {
     return this.requireById(id)
   }
 
-  update(id: number, input: ReservationUpdate): Reservation {
+  async update(id: number, input: ReservationUpdate): Promise<Reservation> {
     try {
       const result = this.db
         .prepare(
@@ -308,7 +314,7 @@ export class SqliteReservationRepository implements ReservationRepository {
     return this.requireById(id)
   }
 
-  cancel(id: number, actorId: number, at: string): void {
+  async cancel(id: number, actorId: number, at: string): Promise<void> {
     this.db
       .prepare(
         `UPDATE reservations
@@ -318,10 +324,10 @@ export class SqliteReservationRepository implements ReservationRepository {
       .run(actorId, at, id)
   }
 
-  listActiveByCourtAndDate(
+  async listActiveByCourtAndDate(
     dateKey: string,
     courtId: number,
-  ): Reservation[] {
+  ): Promise<Reservation[]> {
     const rows = this.db
       .prepare(
         `SELECT r.*, s.color_index AS series_color_index
@@ -333,10 +339,10 @@ export class SqliteReservationRepository implements ReservationRepository {
     return rows.map(mapReservation)
   }
 
-  listActiveBetween(
+  async listActiveBetween(
     startDateKey: string,
     endDateKey: string,
-  ): Reservation[] {
+  ): Promise<Reservation[]> {
     const rows = this.db
       .prepare(
         `SELECT r.*, s.color_index AS series_color_index
@@ -349,7 +355,7 @@ export class SqliteReservationRepository implements ReservationRepository {
     return rows.map(mapReservation)
   }
 
-  listAllActive(): Reservation[] {
+  async listAllActive(): Promise<Reservation[]> {
     const rows = this.db
       .prepare(
         `SELECT r.*, s.color_index AS series_color_index
@@ -362,8 +368,8 @@ export class SqliteReservationRepository implements ReservationRepository {
     return rows.map(mapReservation)
   }
 
-  private requireById(id: number): Reservation {
-    const reservation = this.findById(id)
+  private async requireById(id: number): Promise<Reservation> {
+    const reservation = await this.findById(id)
     if (!reservation) throw notFoundError('La reserva no existe')
     return reservation
   }
@@ -372,10 +378,10 @@ export class SqliteReservationRepository implements ReservationRepository {
 export class SqliteSeriesRepository implements SeriesRepository {
   constructor(private readonly db: DatabaseSync) {}
 
-  createWithOccurrences(input: {
+  async createWithOccurrences(input: {
     series: NewSeries
     occurrences: Omit<NewReservation, 'seriesId'>[]
-  }): CreateSeriesResult {
+  }): Promise<CreateSeriesResult> {
     this.db.exec('BEGIN IMMEDIATE')
     try {
       const seriesResult = this.db
@@ -445,19 +451,19 @@ export class SqliteSeriesRepository implements SeriesRepository {
     }
   }
 
-  findById(id: number): Series | null {
+  async findById(id: number): Promise<Series | null> {
     const row = this.db
       .prepare('SELECT * FROM series WHERE id = ?')
       .get(id) as unknown as SeriesRow | undefined
     return row ? mapSeries(row) : null
   }
 
-  truncate(
+  async truncate(
     id: number,
     fromDateKey: string,
     actorId: number,
     at: string,
-  ): void {
+  ): Promise<void> {
     this.db.exec('BEGIN IMMEDIATE')
     try {
       this.db
@@ -479,7 +485,7 @@ export class SqliteSeriesRepository implements SeriesRepository {
     }
   }
 
-  cancel(id: number, actorId: number, at: string): void {
+  async cancel(id: number, actorId: number, at: string): Promise<void> {
     this.db.exec('BEGIN IMMEDIATE')
     try {
       this.db
@@ -499,7 +505,7 @@ export class SqliteSeriesRepository implements SeriesRepository {
     }
   }
 
-  count(): number {
+  async count(): Promise<number> {
     const row = this.db
       .prepare('SELECT COUNT(*) AS count FROM series')
       .get() as unknown as { count: number }

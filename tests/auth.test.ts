@@ -18,15 +18,15 @@ function unusedCodeFor(db: DatabaseSync, role: Role): string {
   return row.code
 }
 
-describe('authentication use cases', () => {
-  it('seeds one admin and one operator account and logs in with password', () => {
+describe('authentication use cases', async () => {
+  it('seeds one admin and one operator account and logs in with password', async () => {
     const { container } = createTestEnvironment()
 
-    const admin = container.login.execute({
+    const admin = await container.login.execute({
       role: 'admin',
       password: TEST_PASSWORDS.admin,
     })
-    const operator = container.login.execute({
+    const operator = await container.login.execute({
       role: 'operator',
       password: TEST_PASSWORDS.operator,
     })
@@ -37,16 +37,16 @@ describe('authentication use cases', () => {
     expect(admin.token).toHaveLength(64)
   })
 
-  it('rejects wrong password and unknown profile without leaking details', () => {
+  it('rejects wrong password and unknown profile without leaking details', async () => {
     const { container } = createTestEnvironment()
 
-    expectAppError(
-      () => container.login.execute({ role: 'admin', password: 'incorrecta' }),
+    await expectAppError(
+      async () => await container.login.execute({ role: 'admin', password: 'incorrecta' }),
       'UNAUTHENTICATED',
     )
-    expectAppError(
-      () =>
-        container.login.execute({
+    await expectAppError(
+      async () =>
+        await container.login.execute({
           role: 'intruso' as never,
           password: TEST_PASSWORDS.admin,
         }),
@@ -54,9 +54,9 @@ describe('authentication use cases', () => {
     )
   })
 
-  it('stores hashed session tokens, resolves sessions and revokes on logout', () => {
+  it('stores hashed session tokens, resolves sessions and revokes on logout', async () => {
     const { container, db } = createTestEnvironment()
-    const { token, user } = container.login.execute({
+    const { token, user } = await container.login.execute({
       role: 'operator',
       password: TEST_PASSWORDS.operator,
     })
@@ -67,26 +67,26 @@ describe('authentication use cases', () => {
     expect(row?.token_hash).toHaveLength(64)
     expect(row?.token_hash).not.toBe(token)
 
-    expect(container.authenticate.execute(token)).toEqual(user)
-    expect(container.authenticate.execute('token-inexistente')).toBeNull()
-    expect(container.authenticate.execute('')).toBeNull()
+    expect(await container.authenticate.execute(token)).toEqual(user)
+    expect(await container.authenticate.execute('token-inexistente')).toBeNull()
+    expect(await container.authenticate.execute('')).toBeNull()
 
-    container.logout.execute(token)
-    expect(container.authenticate.execute(token)).toBeNull()
+    await container.logout.execute(token)
+    expect(await container.authenticate.execute(token)).toBeNull()
   })
 
-  it('invalidates the session after logout is called twice', () => {
+  it('invalidates the session after logout is called twice', async () => {
     const { container } = createTestEnvironment()
-    const { token } = container.login.execute({
+    const { token } = await container.login.execute({
       role: 'admin',
       password: TEST_PASSWORDS.admin,
     })
-    container.logout.execute(token)
-    container.logout.execute(token)
-    expect(container.authenticate.execute(token)).toBeNull()
+    await container.logout.execute(token)
+    await container.logout.execute(token)
+    expect(await container.authenticate.execute(token)).toBeNull()
   })
 
-  it('seeds ten hardcoded unused access codes per user', () => {
+  it('seeds ten hardcoded unused access codes per user', async () => {
     const { db } = createTestEnvironment()
     const rows = db
       .prepare(
@@ -114,11 +114,11 @@ describe('authentication use cases', () => {
     expect(stored.every((row) => row.used_at === null)).toBe(true)
   })
 
-  it('turns an unused access code into a recovery request and spends it', () => {
+  it('turns an unused access code into a recovery request and spends it', async () => {
     const { container, db } = createTestEnvironment()
     const code = unusedCodeFor(db, 'admin')
 
-    const recovery = container.login.execute({
+    const recovery = await container.login.execute({
       role: 'admin',
       password: code,
     })
@@ -126,7 +126,7 @@ describe('authentication use cases', () => {
     expect(recovery.user.role).toBe('admin')
     expect(recovery.token).toHaveLength(64)
 
-    expect(container.authenticate.execute(recovery.token)).toBeNull()
+    expect(await container.authenticate.execute(recovery.token)).toBeNull()
     const usedRow = db
       .prepare('SELECT used_at FROM access_codes WHERE code = ?')
       .get(code) as { used_at: string | null }
@@ -138,45 +138,45 @@ describe('authentication use cases', () => {
     expect(resetRow.token_hash).toHaveLength(64)
     expect(resetRow.token_hash).not.toBe(recovery.token)
 
-    expectAppError(
-      () => container.login.execute({ role: 'admin', password: code }),
+    await expectAppError(
+      async () => await container.login.execute({ role: 'admin', password: code }),
       'UNAUTHENTICATED',
     )
 
     const operatorCode = unusedCodeFor(db, 'operator')
-    expectAppError(
-      () => container.login.execute({ role: 'admin', password: operatorCode }),
+    await expectAppError(
+      async () => await container.login.execute({ role: 'admin', password: operatorCode }),
       'UNAUTHENTICATED',
     )
   })
 
-  it('resets the password with a recovery token, hashes it and revokes sessions', () => {
+  it('resets the password with a recovery token, hashes it and revokes sessions', async () => {
     const { container, db } = createTestEnvironment()
-    const activeSession = container.login.execute({
+    const activeSession = await container.login.execute({
       role: 'operator',
       password: TEST_PASSWORDS.operator,
     })
-    const recovery = container.login.execute({
+    const recovery = await container.login.execute({
       role: 'operator',
       password: unusedCodeFor(db, 'operator'),
     })
 
-    expect(container.validatePasswordReset.execute(recovery.token)).toEqual({
+    expect(await container.validatePasswordReset.execute(recovery.token)).toEqual({
       id: recovery.user.id,
       role: 'operator',
     })
 
     const newPassword = 'nueva-clave-123'
-    container.completePasswordReset.execute(recovery.token, {
+    await container.completePasswordReset.execute(recovery.token, {
       password: newPassword,
       confirm: newPassword,
     })
 
-    expect(container.validatePasswordReset.execute(recovery.token)).toBeNull()
-    expect(container.authenticate.execute(activeSession.token)).toBeNull()
-    expectAppError(
-      () =>
-        container.login.execute({
+    expect(await container.validatePasswordReset.execute(recovery.token)).toBeNull()
+    expect(await container.authenticate.execute(activeSession.token)).toBeNull()
+    await expectAppError(
+      async () =>
+        await container.login.execute({
           role: 'operator',
           password: TEST_PASSWORDS.operator,
         }),
@@ -189,7 +189,7 @@ describe('authentication use cases', () => {
     expect(stored.password_hash.startsWith('scrypt$')).toBe(true)
     expect(stored.password_hash).not.toContain(newPassword)
 
-    const relogin = container.login.execute({
+    const relogin = await container.login.execute({
       role: 'operator',
       password: newPassword,
     })
@@ -197,46 +197,46 @@ describe('authentication use cases', () => {
     expect(relogin.user.role).toBe('operator')
   })
 
-  it('rejects invalid reset tokens and weak or mismatched passwords', () => {
+  it('rejects invalid reset tokens and weak or mismatched passwords', async () => {
     const { container, db } = createTestEnvironment()
 
-    expectAppError(
-      () =>
-        container.completePasswordReset.execute('token-inexistente', {
+    await expectAppError(
+      async () =>
+        await container.completePasswordReset.execute('token-inexistente', {
           password: 'password-ok',
           confirm: 'password-ok',
         }),
       'UNAUTHENTICATED',
     )
-    expectAppError(
-      () =>
-        container.completePasswordReset.execute(null, {
+    await expectAppError(
+      async () =>
+        await container.completePasswordReset.execute(null, {
           password: 'password-ok',
           confirm: 'password-ok',
         }),
       'UNAUTHENTICATED',
     )
 
-    const recovery = container.login.execute({
+    const recovery = await container.login.execute({
       role: 'admin',
       password: unusedCodeFor(db, 'admin'),
     })
-    expectAppError(
-      () =>
-        container.completePasswordReset.execute(recovery.token, {
+    await expectAppError(
+      async () =>
+        await container.completePasswordReset.execute(recovery.token, {
           password: 'corta',
           confirm: 'corta',
         }),
       'VALIDATION',
     )
-    expectAppError(
-      () =>
-        container.completePasswordReset.execute(recovery.token, {
+    await expectAppError(
+      async () =>
+        await container.completePasswordReset.execute(recovery.token, {
           password: 'password-ok',
           confirm: 'otra-cosa',
         }),
       'VALIDATION',
     )
-    expect(container.validatePasswordReset.execute(recovery.token)).not.toBeNull()
+    expect(await container.validatePasswordReset.execute(recovery.token)).not.toBeNull()
   })
 })

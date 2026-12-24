@@ -38,9 +38,10 @@ export async function loginAction(
 ): Promise<LoginState> {
   const role = formData.get('role')
   const password = formData.get('password')
+  const container = await getContainer()
   let result
   try {
-    result = getContainer().login.execute({ role, password })
+    result = await container.login.execute({ role, password })
   } catch (error) {
     if (isAppError(error)) return { error: error.message }
     console.error(error)
@@ -62,7 +63,8 @@ export async function resetPasswordAction(
   const confirm = formData.get('confirmPassword')
   try {
     const token = await getRecoveryToken()
-    getContainer().completePasswordReset.execute(token, {
+    const container = await getContainer()
+    await container.completePasswordReset.execute(token, {
       password,
       confirm,
     })
@@ -80,7 +82,8 @@ export async function resetPasswordAction(
 
 export async function logoutAction(): Promise<void> {
   const token = await getSessionToken()
-  getContainer().logout.execute(token)
+  const container = await getContainer()
+  await container.logout.execute(token)
   await clearSessionCookie()
   redirect('/')
 }
@@ -92,10 +95,10 @@ export async function saveBookingAction(
   if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
 
   try {
-    const container = getContainer()
+    const container = await getContainer()
     let message: string
     if (payload.id !== undefined) {
-      container.updateReservation.execute(user, {
+      await container.updateReservation.execute(user, {
         id: payload.id,
         dateKey: payload.dateKey,
         startTime: payload.startTime,
@@ -108,10 +111,10 @@ export async function saveBookingAction(
       })
       message = 'Reserva actualizada'
     } else if (payload.repeatWeekly) {
-      container.createSeries.execute(user, payload)
+      await container.createSeries.execute(user, payload)
       message = 'Reserva guardada y repetida semanalmente'
     } else {
-      container.createReservation.execute(user, payload)
+      await container.createReservation.execute(user, payload)
       message = 'Reserva guardada'
     }
     revalidatePath('/agenda')
@@ -127,7 +130,8 @@ export async function cancelReservationAction(
   const user = await getCurrentUser()
   if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
   try {
-    getContainer().cancelReservation.execute(user, reservationId)
+    const container = await getContainer()
+    await container.cancelReservation.execute(user, reservationId)
     revalidatePath('/agenda')
     return { ok: true, message: 'Reserva cancelada' }
   } catch (error) {
@@ -142,7 +146,8 @@ export async function truncateSeriesAction(
   const user = await getCurrentUser()
   if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
   try {
-    getContainer().truncateSeries.execute(user, { seriesId, fromDateKey })
+    const container = await getContainer()
+    await container.truncateSeries.execute(user, { seriesId, fromDateKey })
     revalidatePath('/agenda')
     return {
       ok: true,
@@ -159,7 +164,8 @@ export async function cancelSeriesAction(
   const user = await getCurrentUser()
   if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
   try {
-    getContainer().cancelSeries.execute(user, seriesId)
+    const container = await getContainer()
+    await container.cancelSeries.execute(user, seriesId)
     revalidatePath('/agenda')
     return { ok: true, message: 'Serie cancelada' }
   } catch (error) {
@@ -173,7 +179,8 @@ export async function toggleMaintenanceAction(
   const user = await getCurrentUser()
   if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
   try {
-    const result = getContainer().toggleMaintenance.execute(user, courtId)
+    const container = await getContainer()
+    const result = await container.toggleMaintenance.execute(user, courtId)
     revalidatePath('/agenda')
     return {
       ok: true,
@@ -192,7 +199,8 @@ export async function renameCourtsAction(
   const user = await getCurrentUser()
   if (!user) return { ok: false, error: 'Tu sesión expiró. Volvé a iniciar sesión.' }
   try {
-    getContainer().renameCourts.execute(user, names)
+    const container = await getContainer()
+    await container.renameCourts.execute(user, names)
     revalidatePath('/agenda')
     return { ok: true, message: 'Nombres de canchas actualizados' }
   } catch (error) {
