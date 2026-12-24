@@ -31,3 +31,8 @@ next-env.d.ts
 
 # local sqlite database
 /.data/
+
+# aws amplify local state
+/.amplify/
+/.secrets/
+amplify.local.json
