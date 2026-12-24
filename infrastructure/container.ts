@@ -1,5 +1,6 @@
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import type { Pool } from 'pg'
 import type { Repositories } from '@/application/ports/repositories'
 import {
   NodeTokenService,
@@ -16,6 +17,18 @@ import {
   SqliteSessionRepository,
   SqliteUserRepository,
 } from './persistence/sqlite/repositories'
+import {
+  PostgresAccessCodeRepository,
+  PostgresCourtRepository,
+  PostgresMaintenanceRepository,
+  PostgresPasswordResetRepository,
+  PostgresReservationRepository,
+  PostgresSeriesRepository,
+  PostgresSessionRepository,
+  PostgresUserRepository,
+} from './persistence/postgres/repositories'
+import { createPostgresPool, usesPostgresDatabase } from './persistence/postgres/pool'
+import { seedPostgresDatabase } from './persistence/postgres/seed'
 import {
   AuthenticateSessionUseCase,
   CompletePasswordResetUseCase,
@@ -50,6 +63,19 @@ export function createSqliteRepositories(db: DatabaseSync): Repositories {
     maintenance: new SqliteMaintenanceRepository(db),
     reservations: new SqliteReservationRepository(db),
     series: new SqliteSeriesRepository(db),
+  }
+}
+
+export function createPostgresRepositories(pool: Pool): Repositories {
+  return {
+    users: new PostgresUserRepository(pool),
+    sessions: new PostgresSessionRepository(pool),
+    accessCodes: new PostgresAccessCodeRepository(pool),
+    passwordResets: new PostgresPasswordResetRepository(pool),
+    courts: new PostgresCourtRepository(pool),
+    maintenance: new PostgresMaintenanceRepository(pool),
+    reservations: new PostgresReservationRepository(pool),
+    series: new PostgresSeriesRepository(pool),
   }
 }
 
@@ -126,17 +152,27 @@ export function createSqliteContainer(db: DatabaseSync): Container {
   return createContainer(createSqliteRepositories(db))
 }
 
+async function initializeContainer(): Promise<Container> {
+  if (usesPostgresDatabase()) {
+    const pool = await createPostgresPool()
+    await seedPostgresDatabase(pool)
+    return createContainer(createPostgresRepositories(pool))
+  }
+  const databasePath =
+    process.env.DATABASE_PATH ||
+    path.join(process.cwd(), '.data', 'cancha-clara.db')
+  return createSqliteContainer(openDatabase(databasePath))
+}
+
 export async function getContainer(): Promise<Container> {
   const holder = globalThis as unknown as {
     __canchaContainer?: Promise<Container>
   }
   if (!holder.__canchaContainer) {
-    holder.__canchaContainer = (async () => {
-      const databasePath =
-        process.env.DATABASE_PATH ||
-        path.join(process.cwd(), '.data', 'cancha-clara.db')
-      return createSqliteContainer(openDatabase(databasePath))
-    })()
+    holder.__canchaContainer = initializeContainer().catch((error) => {
+      holder.__canchaContainer = undefined
+      throw error
+    })
   }
   return holder.__canchaContainer
 }

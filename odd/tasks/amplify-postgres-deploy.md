@@ -22,7 +22,7 @@ Branch: `feat/amplify-postgres` · Delivery: work-unit commits en la rama, sin p
 ## Tasks
 
 - [x] T1 — Puertos async, casos de uso async, adaptador SQLite async, callers (`app/actions.ts`, `app/agenda/page.tsx`, `app/restablecer/page.tsx`, `app/api/export/route.ts`, `lib/server/session.ts`) y tests actualizados. Evidencia: `npx tsc --noEmit` OK y `npm test` 40/40 verdes.
-- [ ] T2 — Dependencias `pg`, `@types/pg`, `@aws-amplifygen3/db-js`; migración SQL; mappers y repositorios PostgreSQL; pool/config con `sslrootcert=system`; seed PostgreSQL; selector de contenedor en `infrastructure/container.ts`.
+- [x] T2 — Dependencias `pg`, `@types/pg`, `@aws-amplifygen3/db-js`; migración SQL; mappers y repositorios PostgreSQL; pool/config con `sslrootcert=system`; seed PostgreSQL; selector de contenedor en `infrastructure/container.ts`. Evidencia: `npx tsc --noEmit` OK; `npm test` 43/43; smoke manual contra PostgreSQL 17 en Docker (migracion + seed + auth + reserva/conflicto + serie/color/truncate/cancel + mantenimiento + canchas + CSV + recuperacion + seed idempotente) OK; contenedor y test temporal descartados.
 - [ ] T3 — `amplify.jsonc`, `.gitignore`, verificación `typecheck` + `npm test` + `build`, smoke funcional contra PostgreSQL 17 en Docker, actualización de docs/mirror.
 - [ ] T4 — Deploy y verificación (pendiente de credenciales AWS y nombre de app): aplicar migración, confirmar seed base, verificar que producción no tiene datos de prueba.
 
@@ -32,3 +32,5 @@ Branch: `feat/amplify-postgres` · Delivery: work-unit commits en la rama, sin p
 - L2 (usuario, contexto previo): "para sirve el backend_url? / las variables de entorno .env la alpicacion al subir a produccion de donde las va a tomar ?" — respondido con docs de AWS Amplify: `AMPLIFY_BACKEND_URL` es la URL del backend/Data API auto-inyectada (no usada por conexión directa `pg`); en producción las variables se configuran por entorno en Amplify, no se suben `.env` locales.
 
 - L3 (verificacion T1): convertidos a async puertos, casos de uso, adaptador SQLite, callers y tests; corregidas 10 precedencias de `await` en tests. `npx tsc --noEmit` sin errores; `npm test` 40/40.
+
+- L4 (verificacion T2): agregadas deps `pg`, `@aws-amplifygen3/db-js`, `@types/pg` (package-lock y pnpm-lock sincronizados); migracion `migrations/20261224000000_initial_schema.sql` con RLS habilitado; adaptador `infrastructure/persistence/postgres/` (config URL con `verify-full`/`sslrootcert=system`, pool via `createDatabaseConnector().pgConfig()`, mappers timestamptz->ISO, repos con `$n`/transacciones/`23505`->CONFLICT, seed con advisory lock); selector en `infrastructure/container.ts`; tests `tests/postgres-adapter.test.ts`. Smoke PostgreSQL 17 Docker OK y datos/contenedor eliminados. `npm run build` OK.
