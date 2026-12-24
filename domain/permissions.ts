@@ -32,6 +32,7 @@ const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'agenda:view',
     'reservation:create',
     'reservation:update_limited',
+    'reservation:copy',
   ]),
 }
 

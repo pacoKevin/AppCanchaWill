@@ -250,6 +250,6 @@ describe('permission matrix', () => {
     expect(can('operator', 'maintenance:manage')).toBe(false)
     expect(can('operator', 'courts:rename')).toBe(false)
     expect(can('operator', 'export:csv')).toBe(false)
-    expect(can('operator', 'reservation:copy')).toBe(false)
+    expect(can('operator', 'reservation:copy')).toBe(true)
   })
 })
