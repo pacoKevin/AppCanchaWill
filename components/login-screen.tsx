@@ -1,20 +1,19 @@
 'use client'
 
 import { useActionState } from 'react'
-import Link from 'next/link'
-import {
-  ArrowRight,
-  CalendarDays,
-  ClipboardList,
-  Wrench,
-} from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { loginAction } from '@/app/actions'
 import { Button } from '@/components/ui/button'
 import type { LoginState } from '@/lib/action-types'
+import { LoginBrandPanel } from './login-brand-panel'
 
 const INITIAL_STATE: LoginState = { error: '' }
 
-export default function LoginScreen() {
+interface LoginScreenProps {
+  notice?: string
+}
+
+export default function LoginScreen({ notice = '' }: LoginScreenProps) {
   const [state, formAction, isPending] = useActionState(
     loginAction,
     INITIAL_STATE,
@@ -22,48 +21,7 @@ export default function LoginScreen() {
 
   return (
     <main className="login-shell">
-      <section className="login-brand-panel" aria-labelledby="brand-title">
-        <Link
-          className="login-brand"
-          href="/"
-          aria-label="Cancha Clara, inicio"
-        >
-          <span className="login-brand-mark">
-            <CalendarDays aria-hidden="true" />
-          </span>
-          <span>
-            <strong id="brand-title">Cancha Clara</strong>
-            <small>Gestión de turnos</small>
-          </span>
-        </Link>
-
-        <div className="login-brand-copy">
-          <p className="login-eyebrow">ORGANIZÁ CADA JORNADA</p>
-          <h1>La agenda de tus canchas, en un solo lugar.</h1>
-          <p className="login-brand-description">
-            Reservas claras, turnos ordenados y más tiempo para que el club
-            siga en movimiento.
-          </p>
-        </div>
-
-        <ul className="login-feature-list" aria-label="Herramientas de gestión">
-          <li>
-            <CalendarDays aria-hidden="true" />
-            <span>Agenda semanal</span>
-          </li>
-          <li>
-            <ClipboardList aria-hidden="true" />
-            <span>Reservas y señas</span>
-          </li>
-          <li>
-            <Wrench aria-hidden="true" />
-            <span>Estado de cada cancha</span>
-          </li>
-        </ul>
-        <p className="login-brand-footer">
-          Simple para el equipo. Clara para todos.
-        </p>
-      </section>
+      <LoginBrandPanel />
 
       <section className="login-content" aria-labelledby="login-title">
         <div className="login-form-wrap">
@@ -72,6 +30,12 @@ export default function LoginScreen() {
           <p className="login-intro">
             Elegí tu perfil e ingresá tu contraseña para continuar.
           </p>
+
+          {notice && (
+            <p className="login-feedback login-feedback-success" role="status">
+              {notice}
+            </p>
+          )}
 
           <form className="login-form" action={formAction}>
             <div className="login-field">
@@ -99,7 +63,7 @@ export default function LoginScreen() {
                 name="password"
                 type="password"
                 autoComplete="off"
-                placeholder="Ingresá tu contraseña"
+                placeholder="Ingresá tu contraseña o código"
                 required
                 disabled={isPending}
               />
@@ -120,6 +84,11 @@ export default function LoginScreen() {
               {state.error}
             </p>
           )}
+
+          <p className="login-hint">
+            Si tenés un código de recuperación, ingresalo en el campo
+            Contraseña.
+          </p>
         </div>
       </section>
     </main>

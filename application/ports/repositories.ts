@@ -10,6 +10,7 @@ import type {
 export interface UserRepository {
   findByRole(role: Role): StoredUser | null
   findById(id: number): StoredUser | null
+  updatePasswordHash(id: number, passwordHash: string): void
 }
 
 export interface SessionRepository {
@@ -21,6 +22,24 @@ export interface SessionRepository {
   }): void
   findValidUserId(tokenHash: string, nowIso: string): number | null
   deleteByTokenHash(tokenHash: string): void
+  deleteByUserId(userId: number): void
+  deleteExpired(nowIso: string): void
+}
+
+export interface AccessCodeRepository {
+  consume(userId: number, code: string, usedAt: string): boolean
+}
+
+export interface PasswordResetRepository {
+  create(input: {
+    tokenHash: string
+    userId: number
+    expiresAt: string
+    createdAt: string
+  }): void
+  findValidUserId(tokenHash: string, nowIso: string): number | null
+  deleteByTokenHash(tokenHash: string): void
+  deleteByUserId(userId: number): void
   deleteExpired(nowIso: string): void
 }
 

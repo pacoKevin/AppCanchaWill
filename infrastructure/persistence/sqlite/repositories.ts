@@ -9,10 +9,12 @@ import type {
   StoredUser,
 } from '@/domain/types'
 import type {
+  AccessCodeRepository,
   CourtRepository,
   CreateSeriesResult,
   MaintenanceRepository,
   NewReservation,
+  PasswordResetRepository,
   ReservationRepository,
   ReservationUpdate,
   SeriesRepository,
@@ -62,6 +64,73 @@ export class SqliteUserRepository implements UserRepository {
       .get(id) as unknown as UserRow | undefined
     return row ? mapUser(row) : null
   }
+
+  updatePasswordHash(id: number, passwordHash: string): void {
+    this.db
+      .prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+      .run(passwordHash, id)
+  }
+}
+
+export class SqliteAccessCodeRepository implements AccessCodeRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  consume(userId: number, code: string, usedAt: string): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE access_codes
+         SET used_at = ?
+         WHERE user_id = ? AND code = ? AND used_at IS NULL`,
+      )
+      .run(usedAt, userId, code)
+    return Number(result.changes) > 0
+  }
+}
+
+export class SqlitePasswordResetRepository implements PasswordResetRepository {
+  constructor(private readonly db: DatabaseSync) {}
+
+  create(input: {
+    tokenHash: string
+    userId: number
+    expiresAt: string
+    createdAt: string
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO password_resets (token_hash, user_id, expires_at, created_at)
+         VALUES (?, ?, ?, ?)`,
+      )
+      .run(input.tokenHash, input.userId, input.expiresAt, input.createdAt)
+  }
+
+  findValidUserId(tokenHash: string, nowIso: string): number | null {
+    const row = this.db
+      .prepare(
+        `SELECT user_id FROM password_resets
+         WHERE token_hash = ? AND expires_at > ?`,
+      )
+      .get(tokenHash, nowIso) as unknown as { user_id: number } | undefined
+    return row ? Number(row.user_id) : null
+  }
+
+  deleteByTokenHash(tokenHash: string): void {
+    this.db
+      .prepare('DELETE FROM password_resets WHERE token_hash = ?')
+      .run(tokenHash)
+  }
+
+  deleteByUserId(userId: number): void {
+    this.db
+      .prepare('DELETE FROM password_resets WHERE user_id = ?')
+      .run(userId)
+  }
+
+  deleteExpired(nowIso: string): void {
+    this.db
+      .prepare('DELETE FROM password_resets WHERE expires_at <= ?')
+      .run(nowIso)
+  }
 }
 
 export class SqliteSessionRepository implements SessionRepository {
@@ -93,6 +162,12 @@ export class SqliteSessionRepository implements SessionRepository {
     this.db
       .prepare('DELETE FROM sessions WHERE token_hash = ?')
       .run(tokenHash)
+  }
+
+  deleteByUserId(userId: number): void {
+    this.db
+      .prepare('DELETE FROM sessions WHERE user_id = ?')
+      .run(userId)
   }
 
   deleteExpired(nowIso: string): void {

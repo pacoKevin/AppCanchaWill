@@ -2,6 +2,10 @@ export interface LoginState {
   error: string
 }
 
+export interface ResetPasswordState {
+  error: string
+}
+
 export type ActionResult =
   | { ok: true; message: string }
   | { ok: false; error: string }

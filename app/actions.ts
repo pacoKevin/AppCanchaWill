@@ -7,12 +7,16 @@ import { formatShortDate } from '@/domain/schedule'
 import type {
   ActionResult,
   LoginState,
+  ResetPasswordState,
   SaveBookingPayload,
 } from '@/lib/action-types'
 import {
+  clearRecoveryCookie,
   clearSessionCookie,
   getCurrentUser,
+  getRecoveryToken,
   getSessionToken,
+  setRecoveryCookie,
   setSessionCookie,
 } from '@/lib/server/session'
 import { getContainer } from '@/infrastructure/container'
@@ -42,8 +46,36 @@ export async function loginAction(
     console.error(error)
     return { error: 'No se pudo iniciar sesión. Intentá de nuevo.' }
   }
+  if (result.kind === 'recovery') {
+    await setRecoveryCookie(result.token)
+    redirect('/restablecer')
+  }
   await setSessionCookie(result.token)
   redirect('/agenda')
+}
+
+export async function resetPasswordAction(
+  _previousState: ResetPasswordState,
+  formData: FormData,
+): Promise<ResetPasswordState> {
+  const password = formData.get('password')
+  const confirm = formData.get('confirmPassword')
+  try {
+    const token = await getRecoveryToken()
+    getContainer().completePasswordReset.execute(token, {
+      password,
+      confirm,
+    })
+  } catch (error) {
+    if (isAppError(error)) {
+      if (error.code === 'UNAUTHENTICATED') await clearRecoveryCookie()
+      return { error: error.message }
+    }
+    console.error(error)
+    return { error: 'No se pudo actualizar la contraseña. Intentá de nuevo.' }
+  }
+  await clearRecoveryCookie()
+  redirect('/?reset=1')
 }
 
 export async function logoutAction(): Promise<void> {

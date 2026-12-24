@@ -6,8 +6,10 @@ import {
 } from './crypto/node-security'
 import { openDatabase } from './persistence/sqlite/database'
 import {
+  SqliteAccessCodeRepository,
   SqliteCourtRepository,
   SqliteMaintenanceRepository,
+  SqlitePasswordResetRepository,
   SqliteReservationRepository,
   SqliteSeriesRepository,
   SqliteSessionRepository,
@@ -15,8 +17,10 @@ import {
 } from './persistence/sqlite/repositories'
 import {
   AuthenticateSessionUseCase,
+  CompletePasswordResetUseCase,
   LoginUseCase,
   LogoutUseCase,
+  ValidatePasswordResetUseCase,
 } from '@/application/use-cases/auth'
 import { GetWeekAgendaUseCase } from '@/application/use-cases/agenda'
 import {
@@ -38,6 +42,8 @@ import { ExportReservationsCsvUseCase } from '@/application/use-cases/export'
 export function createContainer(db: DatabaseSync) {
   const users = new SqliteUserRepository(db)
   const sessions = new SqliteSessionRepository(db)
+  const accessCodes = new SqliteAccessCodeRepository(db)
+  const passwordResets = new SqlitePasswordResetRepository(db)
   const courts = new SqliteCourtRepository(db)
   const maintenance = new SqliteMaintenanceRepository(db)
   const reservations = new SqliteReservationRepository(db)
@@ -51,6 +57,8 @@ export function createContainer(db: DatabaseSync) {
     login: new LoginUseCase({
       users,
       sessions,
+      accessCodes,
+      passwordResets,
       passwordHasher,
       tokenService,
     }),
@@ -60,6 +68,18 @@ export function createContainer(db: DatabaseSync) {
       tokenService,
     }),
     logout: new LogoutUseCase({ sessions, tokenService }),
+    validatePasswordReset: new ValidatePasswordResetUseCase({
+      users,
+      passwordResets,
+      tokenService,
+    }),
+    completePasswordReset: new CompletePasswordResetUseCase({
+      users,
+      passwordResets,
+      sessions,
+      passwordHasher,
+      tokenService,
+    }),
     getWeekAgenda: new GetWeekAgendaUseCase({
       courts,
       maintenance,
@@ -83,6 +103,8 @@ export function createContainer(db: DatabaseSync) {
     repositories: {
       users,
       sessions,
+      accessCodes,
+      passwordResets,
       courts,
       maintenance,
       reservations,

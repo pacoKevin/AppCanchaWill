@@ -369,3 +369,6 @@ h1 { margin: 0; font-size: clamp(25px, 3vw, 33px); line-height: 1.2; letter-spac
 .series-panel-actions .button { min-height: 36px; padding: 0 10px; font-size: 12px; }
 .series-panel-actions .button-danger { margin-right: 0; }
 .login-submit:disabled { opacity: .7; cursor: wait; }
+.login-hint { margin: 18px 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.55; }
+.login-hint a { color: var(--primary); font-weight: 650; }
+.login-feedback-success { border-color: #c7ddcf; background: #eef6f0; color: #2f5d42; }

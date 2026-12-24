@@ -9,6 +9,33 @@ export const DEFAULT_SEED_PASSWORDS: Record<Role, string> = {
   operator: 'operador1234',
 }
 
+export const DEFAULT_ACCESS_CODES: Record<Role, readonly string[]> = {
+  admin: [
+    'ADMIN-0001',
+    'ADMIN-0002',
+    'ADMIN-0003',
+    'ADMIN-0004',
+    'ADMIN-0005',
+    'ADMIN-0006',
+    'ADMIN-0007',
+    'ADMIN-0008',
+    'ADMIN-0009',
+    'ADMIN-0010',
+  ],
+  operator: [
+    'OPERADOR-0001',
+    'OPERADOR-0002',
+    'OPERADOR-0003',
+    'OPERADOR-0004',
+    'OPERADOR-0005',
+    'OPERADOR-0006',
+    'OPERADOR-0007',
+    'OPERADOR-0008',
+    'OPERADOR-0009',
+    'OPERADOR-0010',
+  ],
+}
+
 export interface OpenDatabaseOptions {
   seedPasswords?: Partial<Record<Role, string>>
 }
@@ -77,6 +104,25 @@ CREATE TABLE IF NOT EXISTS maintenance (
   court_id INTEGER PRIMARY KEY REFERENCES courts(id) ON DELETE CASCADE,
   started_on TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS access_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (user_id, code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_access_codes_user_id
+  ON access_codes(user_id);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 `
 
 export function openDatabase(
@@ -104,14 +150,34 @@ function seedDatabase(db: DatabaseSync, options: OpenDatabaseOptions): void {
     const existing = db
       .prepare('SELECT id FROM users WHERE role = ?')
       .get(role) as { id: number } | undefined
-    if (existing) continue
-    const password =
-      options.seedPasswords?.[role] ??
-      process.env[role === 'admin' ? 'SEED_ADMIN_PASSWORD' : 'SEED_OPERATOR_PASSWORD'] ??
-      DEFAULT_SEED_PASSWORDS[role]
-    db.prepare(
-      'INSERT INTO users (role, password_hash, created_at) VALUES (?, ?, ?)',
-    ).run(role, hasher.hash(password), now)
+    let userId: number
+    if (existing) {
+      userId = Number(existing.id)
+    } else {
+      const password =
+        options.seedPasswords?.[role] ??
+        process.env[role === 'admin' ? 'SEED_ADMIN_PASSWORD' : 'SEED_OPERATOR_PASSWORD'] ??
+        DEFAULT_SEED_PASSWORDS[role]
+      const result = db
+        .prepare(
+          'INSERT INTO users (role, password_hash, created_at) VALUES (?, ?, ?)',
+        )
+        .run(role, hasher.hash(password), now)
+      userId = Number(result.lastInsertRowid)
+    }
+
+    const codeCount = db
+      .prepare('SELECT COUNT(*) AS count FROM access_codes WHERE user_id = ?')
+      .get(userId) as { count: number }
+    if (Number(codeCount.count) === 0) {
+      const insertCode = db.prepare(
+        `INSERT INTO access_codes (user_id, code, used_at, created_at)
+         VALUES (?, ?, NULL, ?)`,
+      )
+      for (const code of DEFAULT_ACCESS_CODES[role]) {
+        insertCode.run(userId, code, now)
+      }
+    }
   }
 
   for (let index = 0; index < 3; index += 1) {
